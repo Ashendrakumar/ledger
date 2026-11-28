@@ -37,7 +37,7 @@ export const useAuth = create<AuthState>()(
       },
       requestCode: async (email) => { await requestEmailCode(email.trim().toLowerCase()); },
       signInWithMockUser: async (email) => {
-        if (!__DEV__ || !isMockMode) throw new Error('Mock sign-in is not enabled.');
+        if (!isMockMode) throw new Error('Mock sign-in is not enabled.');
         setAccessToken(null);
         set({
           user: { id: MOCK_USER_ID, email: email.trim().toLowerCase(), name: 'Demo User' },
