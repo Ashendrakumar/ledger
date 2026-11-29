@@ -93,3 +93,22 @@ header.top{margin-top:-68px;padding-top:68px}
   .phone{height:410px}
   .phone::after{height:90px}
 }
+
+
+/* Suggestion box */
+.sbox{max-width:680px;display:flex;flex-direction:column;gap:16px}
+.srow{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.field{display:flex;flex-direction:column;gap:6px;position:relative}
+.field label{font-weight:700;font-size:14px}
+.field label span{font-weight:500;color:var(--muted)}
+.field input,.field textarea{font:inherit;font-size:16px;color:var(--text);background:var(--canvas);border:1.5px solid #C5D0CB;border-radius:14px;padding:12px 14px;min-height:52px;width:100%}
+.field textarea{resize:vertical;min-height:130px}
+.field input:focus,.field textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(11,92,85,.18)}
+.count{align-self:flex-end;color:var(--muted);font-size:12px}
+.trap{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.sbtn{align-self:flex-start}
+.sbtn:disabled{opacity:.5;cursor:not-allowed}
+.smsg{margin:0;min-height:22px;font-weight:600;font-size:15px}
+.smsg.done{color:var(--primary)}
+.smsg.error{color:#B3261E}
+@media(max-width:640px){.srow{grid-template-columns:1fr}.sbtn{align-self:stretch}}

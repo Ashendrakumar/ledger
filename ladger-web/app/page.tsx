@@ -2,6 +2,7 @@ import { Navbar } from "@/components/Navbar";
 import { Header } from "@/components/Header";
 import { Features, FinalCta, Install, Steps } from "@/components/Sections";
 import { Footer } from "@/components/Footer";
+import { SuggestionBox } from "@/components/SuggestionBox";
 
 export default function Home() {
   return (
@@ -13,6 +14,7 @@ export default function Home() {
         <Steps />
         <Install />
         <FinalCta />
+        <SuggestionBox />
       </main>
       <Footer />
     </>
