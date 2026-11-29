@@ -60,3 +60,36 @@ code{background:#E7EDEA;padding:2px 6px;border-radius:6px;font-size:13px}
 .hero::before{content:"";position:absolute;left:-40px;right:-40px;bottom:-30px;height:250px;background:linear-gradient(160deg,#134438,#0E2A24);transform:skewY(-8deg);transform-origin:left bottom;z-index:0;border-radius:24px}
 .hero>*{position:relative;z-index:1}
 header.top{clip-path:polygon(0 0,100% 0,100% calc(100% - 28px),0 100%);padding-bottom:36px}}
+
+
+/* Sticky header with blurred background */
+.site-nav{position:sticky;top:0;z-index:50;background:rgba(14,26,23,.5);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border-bottom:1px solid rgba(255,255,255,.12)}
+.site-nav .brand,.site-nav .link{color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.35)}
+.site-nav nav{display:flex;align-items:center;justify-content:space-between;height:68px}
+section,.hero{scroll-margin-top:76px}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.site-nav{background:rgba(14,26,23,.96)}}
+/* Let the dark hero sit under the translucent sticky bar, so the bar looks dark at the top of the page */
+header.top{margin-top:-68px;padding-top:68px}
+/* Mobile menu */
+.nav-links{display:flex;align-items:center}
+.menu-btn{display:none;width:48px;height:48px;border:0;border-radius:14px;background:rgba(255,255,255,.1);align-items:center;justify-content:center;cursor:pointer}
+.menu-btn:hover{background:rgba(255,255,255,.18)}
+.mobile-menu{display:none}
+@media(max-width:640px){
+  .nav-links{display:none}
+  .menu-btn{display:flex}
+  .mobile-menu{display:flex;flex-direction:column;padding:4px 0 14px;border-top:1px solid rgba(255,255,255,.12)}
+  .mobile-menu a{color:#fff;text-decoration:none;font-weight:700;font-size:17px;min-height:52px;display:flex;align-items:center;border-radius:12px;padding:0 6px}
+  .mobile-menu a:active{background:rgba(255,255,255,.1)}
+}
+/* While the mobile menu is open, make the bar solid so links are easy to read */
+.site-nav:has(.mobile-menu){background:rgba(14,26,23,.96)}
+/* Icons inside the phone preview */
+.item i{display:flex;align-items:center;justify-content:center}
+.tabbar b{display:flex;align-items:center;justify-content:center}
+.tabbar .tab{width:30px;height:30px;display:flex;align-items:center;justify-content:center}
+/* Mobile: show enough of the phone preview for the row icons to be visible */
+@media(max-width:820px){
+  .phone{height:410px}
+  .phone::after{height:90px}
+}
