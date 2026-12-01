@@ -50,7 +50,7 @@ export function LoanPaymentSheet({
   };
 
   return (
-    <Sheet style={{ flex: 1, gap: 12 }} onDismiss={onClose}      footer={
+    <Sheet style={{ gap: 12 }} onDismiss={onClose} footer={
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {existing ? (
             <View style={{ flex: 1 }}>

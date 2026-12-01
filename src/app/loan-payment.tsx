@@ -33,7 +33,7 @@ export default function LoanPaymentRoute() {
 
   if (!loan || !month) {
     return (
-      <Sheet style={{ flex: 1 }} onDismiss={() => router.back()}>
+      <Sheet onDismiss={() => router.back()}>
         <AppText color={colors.muted}>Loan or installment not found.</AppText>
         <Button label="Close" onPress={() => router.back()} />
       </Sheet>
@@ -42,6 +42,7 @@ export default function LoanPaymentRoute() {
 
   return (
     <LoanPaymentSheet
+      key={`${loan.id}:${month}`}
       loan={loan}
       month={month}
       existing={existing}
