@@ -43,7 +43,7 @@ export default function Home() {
     const savingsActual = t('actual', 'saving');
     const savingsPlanned = t('planned', 'saving');
     const variancePct = (actual: number, planned: number) => planned > 0 ? Math.round(((actual - planned) / planned) * 100) : null;
-    const recent = entries.filter((e) => e.kind === 'actual' && e.month === month).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 4);
+    const recent = entries.filter((e) => e.kind === 'actual' && e.month === month).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 6);
     return {
       bal: balance(entries), trend: balanceTrend(entries, month),
       incomeTrend: monthlyTrend('income'), expenseTrend: monthlyTrend('expense'), savingsTrend: monthlyTrend('saving'),
@@ -108,14 +108,6 @@ export default function Home() {
       <Screen header={header}>
       <MonthMenu visible={monthMenu} month={month} onChange={setMonth} onClose={() => setMonthMenu(false)} />
 
-      {/* Overview */}
-      {/* <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <AppText variant="heading">Overview</AppText>
-        <Pressable accessibilityRole="link" accessibilityLabel="See the full plan" onPress={() => router.navigate('/plan')} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 }}>
-          <AppText variant="caption" color={colors.muted}>Swipe for more</AppText>
-          <Feather name="chevron-right" size={14} color={colors.muted} />
-        </Pressable>
-      </View> */}
       <ScrollView
         horizontal
         nestedScrollEnabled
@@ -141,22 +133,6 @@ export default function Home() {
             </View>
           </View>
           <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.14)', paddingTop: 7, gap: 6 }}>
-            {/* <View style={{ flexDirection: 'row' }}>
-              <View style={{ flex: 1, gap: 3 }}>
-                <Money paise={d.plannedOut} variant="subheading" color={colors.white} />
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Feather name="calendar" size={11} color={colors.onInkMuted} />
-                  <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>Planned</AppText>
-                </View>
-              </View>
-              <View style={{ flex: 1, gap: 3, alignItems: 'flex-end' }}>
-                <Money paise={d.actualOut} variant="subheading" color={colors.white} />
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
-                  <Feather name="credit-card" size={11} color={colors.onInkMuted} />
-                  <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>Actual</AppText>
-                </View>
-              </View>
-            </View> */}
             <View style={{ gap: 3 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>Expenses vs plan</AppText>
