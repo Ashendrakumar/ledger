@@ -9,7 +9,6 @@ import { AppText } from '@/components/ui/AppText';
 import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
 import { Money } from '@/components/ui/Money';
-import { Toggle } from '@/components/ui/Toggle';
 import { useLoans } from '@/store/loans';
 import { useEntries } from '@/store/entries';
 import { shiftMonth, monthKey, labelMonth } from '@/lib/dates';
@@ -31,8 +30,6 @@ export default function NewLoan() {
   const [tenure, setTenure] = useState(editing ? String(editing.tenureMonths) : '36');
   const [startMonth, setStartMonth] = useState(editing?.startMonth ?? shiftMonth(monthKey(new Date()), 1));
   const [dueDay, setDueDay] = useState(editing ? String(editing.dueDay ?? 5) : '5');
-  const [trackExpenses, setTrackExpenses] = useState(editing?.trackExpenses ?? true);
-
   const principalValue = parseFloat(principal);
   const rateValue = parseFloat(rate) || 0;
   const tenureValue = parseInt(tenure, 10) || 0;
@@ -55,7 +52,7 @@ export default function NewLoan() {
 
   const save = () => {
     if (!ok) return;
-    const data = { name: name.trim(), principalPaise: toPaise(principalValue), annualRatePct: rateValue, tenureMonths: tenureValue, startMonth, dueDay: dueDayValue, trackExpenses };
+    const data = { name: name.trim(), principalPaise: toPaise(principalValue), annualRatePct: rateValue, tenureMonths: tenureValue, startMonth, dueDay: dueDayValue };
     if (editing) {
       updateLoan(editing.id, data);
       router.back();
@@ -167,14 +164,6 @@ export default function NewLoan() {
             ) : null}
           </Card>
 
-          {/* Track EMI payments as expenses in the ledger */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 4 }}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <AppText variant="body">Add payments to my expenses</AppText>
-              <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Actual EMI payments are logged as expenses in this month.</AppText>
-            </View>
-            <Toggle label="Add payments to expenses" value={trackExpenses} onValueChange={setTrackExpenses} />
-          </View>
 
           {editing ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Delete loan" onPress={del} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>

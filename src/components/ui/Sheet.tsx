@@ -1,5 +1,4 @@
-import { Pressable, useWindowDimensions, View, type ViewProps } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { Pressable, StyleSheet, useWindowDimensions, View, type ViewProps } from 'react-native';import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -23,8 +22,9 @@ import type { ReactNode } from 'react';
  * Drag the handle down to dismiss; release below the threshold or flick fast and the
  * sheet slides away, otherwise it springs back into place.
  * Pass `footer` to pin a 50/50 action row (e.g. <SheetActions />) at the bottom.
+ * Set `overlay` when rendering inside a normal screen (not a transparentModal route).
  */
-export function Sheet({ children, footer, style, maxHeight = '92%', onDismiss }: ViewProps & { footer?: ReactNode; maxHeight?: `${number}%`; onDismiss?: () => void }) {
+export function Sheet({ children, footer, style, maxHeight = '92%', onDismiss, overlay = false }: ViewProps & { footer?: ReactNode; maxHeight?: `${number}%`; onDismiss?: () => void; overlay?: boolean }) {
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const translateY = useSharedValue(0);
@@ -61,7 +61,7 @@ export function Sheet({ children, footer, style, maxHeight = '92%', onDismiss }:
   }));
 
   return (
-    <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+    <View style={overlay ? { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', zIndex: 1000, elevation: 1000 } : { flex: 1, justifyContent: 'flex-end' }}>
       <BlurView
         intensity={isDark() ? 14 : 24}
         tint="dark"
@@ -70,7 +70,7 @@ export function Sheet({ children, footer, style, maxHeight = '92%', onDismiss }:
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Close"
-        onPress={() => router.back()}
+        onPress={() => (onDismiss ? onDismiss() : router.back())}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.backdrop }}
       />
       <Animated.View

@@ -59,7 +59,7 @@ export default function Plan() {
   const summaryTotal = filteredPlanned.reduce((sum, entry) => sum + entry.amountPaise, 0);
   const summaryLabel = filter === 'all' ? 'All' : GROUPS.find((group) => group.type === filter)?.title ?? 'All';
   const t = (type: EntryType) => total(entries, month, 'planned', type);
-  const left = t('income') - t('expense') - t('saving');
+  const left = t('income') - t('expense') - t('saving') - emiPaid;
 
   const emiRows = useMemo(
     () =>
@@ -70,6 +70,7 @@ export default function Plan() {
   );
   const emiTotal = emiRows.reduce((a, r) => a + r.row.emi, 0);
   const emiLeft = emiRows.reduce((a, r) => a + (r.row.paid ? 0 : Math.max(0, r.row.emi - r.row.paidAmount)), 0);
+  const emiPaid = emiRows.reduce((a, r) => a + (r.row.paid ? r.row.emi : r.row.paidAmount), 0);
 
   const confirmDelete = (entry: Entry) =>
     Alert.alert('Delete this entry?', `${entry.note || entry.category} will be removed.`, [

@@ -14,8 +14,8 @@ import { Segmented } from '@/components/ui/Segmented';
 import { DateField } from '@/components/ui/DateField';
 import { LoanPaymentSheet } from '@/components/LoanPaymentSheet';
 import { LoanForeclosureSheet } from '@/components/LoanForeclosureSheet';
+import { Sheet } from '@/components/ui/Sheet';
 import { useLoans } from '@/store/loans';
-import { useEntries } from '@/store/entries';
 import { getLoanOverview, dueDayOf } from '@/lib/emi';
 import { formatINR, toPaise } from '@/lib/money';
 import { labelMonth, todayISO } from '@/lib/dates';
@@ -65,7 +65,6 @@ export default function LoanDetail() {
   const { showError } = useToast();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { loans, payments, markPayment, removePayment, remove } = useLoans();
-  const { add: addEntry, removeLoanPaymentEntries } = useEntries();
   const loan = loans.find((l) => l.id === id);
 
   const ov = useMemo(() => (loan ? getLoanOverview(loan, payments) : null), [loan, payments]);
@@ -75,6 +74,7 @@ export default function LoanDetail() {
   const [amount, setAmount] = useState(emiDefault);
   const [date, setDate] = useState(todayISO());
   const [sheetMonth, setSheetMonth] = useState<string | null>(null);
+  const [recordOpen, setRecordOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('schedule');
   const [showForeclosure, setShowForeclosure] = useState(false);
 
@@ -104,25 +104,6 @@ export default function LoanDetail() {
     return out;
   })();
 
-  const logExpenseFor = (paymentId: string, amountPaise: number, month: string, payDate?: string) => {
-    if (!loan.trackExpenses) return;
-    addEntry({
-      kind: 'actual',
-      type: 'expense',
-      amountPaise,
-      category: 'Loan EMI',
-      month,
-      date: payDate ?? todayISO(),
-      note: `${loan.name} — EMI`,
-      loanPaymentId: paymentId,
-    });
-  };
-
-  const removePaymentAndExpense = (paymentId: string) => {
-    removePayment(paymentId);
-    if (loan.trackExpenses) removeLoanPaymentEntries([paymentId]);
-  };
-
   const recordNew = () => {
     const v = parseFloat(amount);
     const month = targetMonth;
@@ -131,8 +112,14 @@ export default function LoanDetail() {
       showError('Enter a valid date in YYYY-MM-DD format.');
       return;
     }
-    const paid = markPayment({ loanId: loan.id, month, amountPaise: toPaise(v), kind: segment, date: segment === 'actual' ? date : undefined });
-    logExpenseFor(paid.id, paid.amountPaise, paid.month, paid.date);
+    markPayment({ loanId: loan.id, month, amountPaise: toPaise(v), kind: segment, date: segment === 'actual' ? date : undefined });
+    setRecordOpen(false);
+  };
+
+  const markAsPaid = () => {
+    if (!next) return;
+    markPayment({ loanId: loan.id, month: next.month, amountPaise: next.emi, kind: 'actual', date: todayISO() });
+    setRecordOpen(false);
   };
 
   const onSheetSave = (seg: PaymentKind, amt: string, payDate: string) => {
@@ -143,17 +130,14 @@ export default function LoanDetail() {
       showError('Enter a valid date in YYYY-MM-DD format.');
       return;
     }
-    const paid = markPayment({ loanId: loan.id, month, amountPaise: toPaise(v), kind: seg, date: seg === 'actual' ? payDate : undefined });
-    const twin = payments.find((x) => x.loanId === loan.id && x.month === month);
-    if (twin) removeLoanPaymentEntries([twin.id]);
-    if (paid.kind === 'actual') logExpenseFor(paid.id, paid.amountPaise, paid.month, paid.date);
+    markPayment({ loanId: loan.id, month, amountPaise: toPaise(v), kind: seg, date: seg === 'actual' ? payDate : undefined });
     setSheetMonth(null);
   };
 
   const onSheetDelete = (p: LoanPayment) => {
     Alert.alert('Delete this payment?', `${formatINR(p.amountPaise)} recorded for ${labelMonth(p.month)} will be removed.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { removePaymentAndExpense(p.id); setSheetMonth(null); } },
+      { text: 'Delete', style: 'destructive', onPress: () => { removePayment(p.id); setSheetMonth(null); } },
     ]);
   };
 
@@ -166,7 +150,6 @@ export default function LoanDetail() {
         style: 'destructive',
         onPress: () => {
           remove(loan.id);
-          if (ids.length) removeLoanPaymentEntries(ids);
           router.back();
         },
       },
@@ -174,6 +157,7 @@ export default function LoanDetail() {
   };
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen
       tabBar={false}
       header={<ScreenHeader title={loan.name} back subtitle={`${loan.annualRatePct}% p.a. · ${loan.tenureMonths} months`} right={<Button variant="outline" label="Edit" height={40} onPress={() => router.push({ pathname: '/loan-new', params: { id: loan.id } })} style={{ paddingHorizontal: 16, borderRadius: 20 }} />} />}
@@ -213,51 +197,22 @@ export default function LoanDetail() {
       </Card>
 
       {/* Record payment card (new payments; row-tap on the schedule opens the sheet) */}
-      <Card style={{ gap: 12 }}>
-        <AppText variant="subheading">Record payment</AppText>
-        <Segmented options={[{ value: 'actual', label: 'Actual' }, { value: 'planned', label: 'Planned' }]} value={segment} onChange={setSegment} />
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>AMOUNT</AppText>
-            <TextInput
-              accessibilityLabel="Payment amount in rupees"
-              value={amount}
-              onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
-              placeholder="0"
-              placeholderTextColor={colors.switchOff}
-              keyboardType="decimal-pad"
-              style={{ height: 48, borderRadius: 14, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text }}
-            />
-          </View>
-          {segment === 'actual' ? (
-            <View style={{ flex: 1, gap: 2 }}>
-              <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>DATE</AppText>
-              <DateField value={date} onChange={setDate} accessibilityLabel="Choose payment date" invalid={!DATE_RE.test(date)} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Open record payment" onPress={() => setRecordOpen(true)}>
+        <Card style={{ gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <View style={{ gap: 2, flex: 1 }}>
+              <AppText variant="subheading">Record payment</AppText>
+              <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>
+                {targetMonth ? `Next: ${labelMonth(targetMonth)}` : 'This loan is fully repaid'}
+              </AppText>
             </View>
-          ) : null}
-        </View>
-        {targetMonth ? (
-          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Counts toward the {labelMonth(targetMonth)} installment{loan.trackExpenses && segment === 'actual' ? ' · logged as expense' : ''}</AppText>
-        ) : (
-          <AppText variant="caption" color={colors.savings}>This loan is fully repaid.</AppText>
-        )}
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1.4 }}>
-            <Button label="Record payment" height={52} disabled={!parseFloat(amount)} onPress={recordNew} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Money paise={toPaise(parseFloat(amount) || 0)} variant="subheading" />
+              <Feather name="chevron-right" size={18} color={colors.muted} />
+            </View>
           </View>
-        </View>
-        {next ? (
-          <Button
-            label="Undo last payment"
-            height={44}
-            variant="ghost"
-            onPress={() => {
-              const p = payments.find((x) => x.loanId === loan.id && x.month === next.month);
-              if (p) removePaymentAndExpense(p.id);
-            }}
-          />
-        ) : null}
-      </Card>
+        </Card>
+      </Pressable>
 
       {/* Loan facts */}
       <Card style={{ padding: 0, overflow: 'hidden' }}>
@@ -275,6 +230,7 @@ export default function LoanDetail() {
         <SectionList
           sections={sections}
           keyExtractor={(r) => r.month}
+          scrollEnabled={false}
           renderItem={({ item, index }) => {
             const meta = STATUS_META[item.status];
             return (
@@ -349,13 +305,150 @@ export default function LoanDetail() {
         onClose={() => setSheetMonth(null)}
       />
 
-      {showForeclosure ? <LoanForeclosureSheet loan={loan} ov={ov} onClose={() => setShowForeclosure(false)} /> : null}
+      {recordOpen ? (
+        <Sheet overlay style={{ gap: 12 }} onDismiss={() => setRecordOpen(false)}          footer={
+            <View style={{ gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1.4 }}>
+                  <Button label="Record payment" height={52} disabled={!parseFloat(amount)} onPress={recordNew} />
+                </View>
+                {next ? (
+                  <View style={{ flex: 1 }}>
+                    <Button label="Mark as paid" height={52} variant="outline" onPress={markAsPaid} />
+                  </View>
+                ) : null}
+              </View>
+              {next ? (
+                <Button
+                  label="Undo last payment"
+                  height={44}
+                  variant="ghost"
+                  onPress={() => {
+                    const p = payments.find((x) => x.loanId === loan.id && x.month === next.month);
+                    if (p) removePayment(p.id);
+                    setRecordOpen(false);
+                  }}
+                />
+              ) : null}
+            </View>
+          }>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <AppText variant="subheading">Record payment{targetMonth ? ` — ${labelMonth(targetMonth)}` : ''}</AppText>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setRecordOpen(false)} hitSlop={8}>
+              <AppText variant="subheading" color={colors.primary}>Done</AppText>
+            </Pressable>
+          </View>
+          <Segmented options={[{ value: 'actual', label: 'Actual' }, { value: 'planned', label: 'Planned' }]} value={segment} onChange={setSegment} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>AMOUNT</AppText>
+              <TextInput
+                accessibilityLabel="Payment amount in rupees"
+                value={amount}
+                onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
+                placeholder="0"
+                placeholderTextColor={colors.switchOff}
+                keyboardType="decimal-pad"
+                style={{ height: 48, borderRadius: 14, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text }}
+              />
+            </View>
+            {segment === 'actual' ? (
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>DATE</AppText>
+                <DateField value={date} onChange={setDate} accessibilityLabel="Choose payment date" invalid={!DATE_RE.test(date)} />
+              </View>
+            ) : null}
+          </View>
+          {targetMonth ? (
+            <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Counts toward the {labelMonth(targetMonth)} installment</AppText>
+          ) : (
+            <AppText variant="caption" color={colors.savings}>This loan is fully repaid.</AppText>
+          )}
+        </Sheet>
+      ) : null}
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button label="Make prepayment" style={{ flex: 1 }} variant="outline" height={48} icon={<Feather name="zap" size={17} color={colors.primary} />} onPress={() => router.push({ pathname: '/loan-prepay', params: { id: loan.id } })} />
-        <Button label="Close early" variant="outline" height={48} onPress={() => setShowForeclosure(true)} />
+        <Button label="Close early" variant="outline" height={48} style={{ flex: 1 }} onPress={() => setShowForeclosure(true)} />
       </View>
       <Button label="Delete loan" variant="danger" height={48} onPress={delLoan} />
     </Screen>
+
+    <LoanPaymentSheet
+      key={sheetMonth}
+      loan={loan}
+      month={sheetMonth}
+      existing={existing}
+      onSave={onSheetSave}
+      onDelete={onSheetDelete}
+      onClose={() => setSheetMonth(null)}
+      overlay
+    />
+
+    {recordOpen ? (
+      <Sheet overlay style={{ gap: 12 }} onDismiss={() => setRecordOpen(false)}
+        footer={
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1.4 }}>
+                <Button label="Record payment" height={52} disabled={!parseFloat(amount)} onPress={recordNew} />
+              </View>
+              {next ? (
+                <View style={{ flex: 1 }}>
+                  <Button label="Mark as paid" height={52} variant="outline" onPress={markAsPaid} />
+                </View>
+              ) : null}
+            </View>
+            {next ? (
+              <Button
+                label="Undo last payment"
+                height={44}
+                variant="ghost"
+                onPress={() => {
+                  const p = payments.find((x) => x.loanId === loan.id && x.month === next.month);
+                  if (p) removePayment(p.id);
+                  setRecordOpen(false);
+                }}
+              />
+            ) : null}
+          </View>
+        }>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <AppText variant="subheading">Record payment{targetMonth ? ` — ${labelMonth(targetMonth)}` : ''}</AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setRecordOpen(false)} hitSlop={8}>
+            <AppText variant="subheading" color={colors.primary}>Done</AppText>
+          </Pressable>
+        </View>
+        <Segmented options={[{ value: 'actual', label: 'Actual' }, { value: 'planned', label: 'Planned' }]} value={segment} onChange={setSegment} />
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>AMOUNT</AppText>
+            <TextInput
+              accessibilityLabel="Payment amount in rupees"
+              value={amount}
+              onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
+              placeholder="0"
+              placeholderTextColor={colors.switchOff}
+              keyboardType="decimal-pad"
+              style={{ height: 48, borderRadius: 14, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text }}
+            />
+          </View>
+          {segment === 'actual' ? (
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>DATE</AppText>
+              <DateField value={date} onChange={setDate} accessibilityLabel="Choose payment date" invalid={!DATE_RE.test(date)} />
+            </View>
+          ) : null}
+        </View>
+        {targetMonth ? (
+          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Counts toward the {labelMonth(targetMonth)} installment</AppText>
+        ) : (
+          <AppText variant="caption" color={colors.savings}>This loan is fully repaid.</AppText>
+        )}
+      </Sheet>
+    ) : null}
+
+    {showForeclosure ? <LoanForeclosureSheet loan={loan} ov={ov} onClose={() => setShowForeclosure(false)} overlay /> : null}
+    </View>
   );
 }

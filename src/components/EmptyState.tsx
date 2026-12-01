@@ -90,8 +90,8 @@ export function EmptyState({ title, description, actionLabel, onAction, compact 
           <AppText variant="subheading" style={{ fontSize: 17, textAlign: 'center' }}>{title}</AppText>
           <AppText variant="caption" color={colors.muted} style={{ lineHeight: 18, textAlign: 'center', fontSize: 12 }}>{description}</AppText>
         </View>
-        <Button label={actionLabel} icon={<Feather name="plus-circle" size={16} color={colors.mint} />} onPress={onAction} height={44} style={{ width: 172 }} />
-        {secondaryLabel && onSecondary ? <Button label={secondaryLabel} variant="ghost" onPress={onSecondary} height={40} style={{ width: 190 }} /> : null}
+        <Button label={actionLabel} icon={<Feather name="plus-circle" size={16} color={colors.mint} />} onPress={onAction} height={44} />
+        {secondaryLabel && onSecondary ? <Button label={secondaryLabel} variant="ghost" onPress={onSecondary} height={40} /> : null}
         {hint ? <AppText variant="caption" color={colors.muted} style={{ fontSize: 10, textAlign: 'center' }}>{hint}</AppText> : null}
       </View>
     );

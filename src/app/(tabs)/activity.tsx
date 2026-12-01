@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Alert, View, FlatList } from "react-native";
+import { Alert, Pressable, View, FlatList } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { SwipableRow } from "@/components/SwipableRow";
@@ -19,8 +19,10 @@ import { SwipeActions } from "@/components/ui/SwipeActions";
 import { useEntries } from "@/store/entries";
 import { useLoans } from "@/store/loans";
 import { useUi } from "@/store/ui";
+import { buildSchedule } from "@/lib/emi";
 import { formatINR } from "@/lib/money";
 import { total } from "@/lib/selectors";
+import { todayISO } from "@/lib/dates";
 import type { Entry, EntryType } from "@/types";
 
 const SECTIONS: { type: EntryType; title: string }[] = [
@@ -28,6 +30,8 @@ const SECTIONS: { type: EntryType; title: string }[] = [
   { type: "expense", title: "Expenses" },
   { type: "saving", title: "Savings" },
 ];
+type EmiRowItem = { loanId: string; name: string; emi: number; paidAmount: number; status: string };
+
 type Row =
   | {
       kind: "section";
@@ -38,20 +42,32 @@ type Row =
       collapsed: boolean;
       empty: boolean;
     }
+  | {
+      kind: "emiSection";
+      key: string;
+      title: string;
+      total: number;
+      collapsed: boolean;
+      empty: boolean;
+    }
   | { kind: "entry"; key: string; entry: Entry; last: boolean }
+  | { kind: "emi"; key: string; item: EmiRowItem; last: boolean }
   | { kind: "empty"; key: string };
 
 export default function Activity() {
   const insets = useSafeAreaInsets();
   const { entries, remove } = useEntries();
+  const loans = useLoans((state) => state.loans);
   const payments = useLoans((state) => state.payments);
+  const markPayment = useLoans((state) => state.markPayment);
   const month = useUi((state) => state.month);
   const [filter, setFilter] = useState<EntryType | "all">("all");
   const [q, setQ] = useState("");
-  const [collapsed, setCollapsed] = useState<Record<EntryType, boolean>>({
+  const [collapsed, setCollapsed] = useState<Record<EntryType | "emi", boolean>>({
     income: false,
     expense: false,
     saving: false,
+    emi: false,
   });
   const [accumulated, setAccumulated] = useState(false);
   const normalizedQuery = q.trim().toLowerCase();
@@ -83,22 +99,24 @@ export default function Activity() {
     }),
     [entries, month],
   );
-  const actualEmiPaid = useMemo(
+  const emiRows = useMemo(
     () =>
-      payments
-        .filter(
-          (payment) => payment.month === month && payment.kind === "actual",
-        )
-        .reduce((sum, payment) => sum + payment.amountPaise, 0),
-    [payments, month],
+      loans
+        .map((loan) => ({ loan, row: buildSchedule(loan, payments).find((r) => r.month === month) }))
+        .filter((x): x is { loan: (typeof loans)[number]; row: NonNullable<typeof x.row> } => !!x.row && !x.row.closed),
+    [loans, payments, month],
+  );
+  const actualEmiPaid = useMemo(
+    () => emiRows.reduce((sum, { row }) => sum + (row.paid ? row.emi : row.paidAmount), 0),
+    [emiRows],
   );
   const actualLeft =
-    actualTotals.income - actualTotals.expense - actualTotals.saving;
+    actualTotals.income - actualTotals.expense - actualTotals.saving - actualEmiPaid;
 
   const actualEntries = useMemo(
     () =>
       entries
-        .filter((entry) => entry.kind === "actual" && entry.month === month)
+        .filter((entry) => entry.kind === "actual" && entry.month === month && !entry.loanPaymentId)
         .sort((a, b) => (b.date ?? b.month).localeCompare(a.date ?? a.month)),
     [entries, month],
   );
@@ -155,8 +173,32 @@ export default function Activity() {
         });
       });
     }
+
+    const emiSectionCollapsed = !!collapsed.emi;
+    out.push({
+      kind: "emiSection",
+      key: "section-emi",
+      title: "Loan / EMI",
+      total: emiRows.reduce((sum, { row }) => sum + row.emi, 0),
+      collapsed: emiSectionCollapsed,
+      empty: emiRows.length === 0,
+    });
+    if (!emiSectionCollapsed) {
+      if (emiRows.length === 0) {
+        out.push({ kind: "empty", key: "empty-emi" });
+      } else {
+        emiRows.forEach(({ loan, row }, index) => {
+          out.push({
+            kind: "emi",
+            key: `emi-${loan.id}`,
+            item: { loanId: loan.id, name: loan.name, emi: row.emi, paidAmount: row.paidAmount, status: row.status },
+            last: index === emiRows.length - 1,
+          });
+        });
+      }
+    }
     return out;
-  }, [actualEntries, filter, visibleEntries, collapsed, accumulated]);
+  }, [actualEntries, filter, visibleEntries, collapsed, accumulated, emiRows]);
 
   const summary = useMemo(() => {
     return {
@@ -185,7 +227,7 @@ export default function Activity() {
       onDelete={() => confirmDelete(e)}
     />
   );
-  const toggleSection = (type: EntryType) =>
+  const toggleSection = (type: EntryType | "emi") =>
     setCollapsed((state) => ({ ...state, [type]: !state[type] }));
   const showAccumulated = () => {
     setQ("");
@@ -359,6 +401,36 @@ export default function Activity() {
               </View>
             );
           }
+          if (item.kind === "emiSection") {
+            const roundedBottom = item.collapsed;
+            return (
+              <View
+                style={{
+                  borderLeftWidth: 1,
+                  borderRightWidth: 1,
+                  borderTopWidth: 1,
+                  borderBottomWidth: roundedBottom ? 1 : 0,
+                  borderColor: colors.border,
+                  borderTopLeftRadius: 20,
+                  borderTopRightRadius: 20,
+                  borderBottomLeftRadius: roundedBottom ? 20 : 0,
+                  borderBottomRightRadius: roundedBottom ? 20 : 0,
+                  overflow: "hidden",
+                  marginBottom: roundedBottom ? 14 : 0,
+                }}
+              >
+                <EntrySectionHeader
+                  title={item.title}
+                  icon="credit-card"
+                  totalPaise={item.total}
+                  tint={colors.expenseTint}
+                  text={colors.expenseText}
+                  collapsed={item.collapsed}
+                  onToggle={() => toggleSection("emi")}
+                />
+              </View>
+            );
+          }
           if (item.kind === "empty") {
             if (item.key === "empty-list") {
               const noMatches = actualEntries.length > 0;
@@ -393,8 +465,54 @@ export default function Activity() {
                 }}
               >
                 <AppText color={colors.muted} variant="caption">
-                  Nothing recorded.
+                  {item.key === "empty-emi" ? "No EMIs for this month." : "Nothing recorded."}
                 </AppText>
+              </View>
+            );
+          }
+          if (item.kind === "emi") {
+            const paid = item.item.status === "paid" || item.item.status === "planned";
+            return (
+              <View
+                style={{
+                  minHeight: 56,
+                  paddingHorizontal: 16,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  backgroundColor: colors.card,
+                  borderLeftWidth: 1,
+                  borderRightWidth: 1,
+                  borderTopWidth: 1,
+                  borderBottomWidth: item.last ? 1 : 0,
+                  borderColor: colors.border,
+                  borderBottomLeftRadius: item.last ? 20 : 0,
+                  borderBottomRightRadius: item.last ? 20 : 0,
+                  marginBottom: item.last ? 14 : 0,
+                }}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Loan ${item.item.name}`}
+                  onPress={() => router.push({ pathname: "/loan/[id]", params: { id: item.item.loanId } })}
+                  style={{ flex: 1, gap: 1 }}
+                >
+                  <AppText variant="body" style={{ fontSize: 14 }} numberOfLines={1}>{item.item.name}</AppText>
+                  <AppText variant="caption" color={paid ? colors.income : colors.muted} style={{ fontSize: 12 }}>
+                    {paid ? "Paid" : item.item.paidAmount > 0 ? `Partial · ${formatINR(item.item.emi - item.item.paidAmount)} left` : "Unpaid"}
+                  </AppText>
+                </Pressable>
+                <Money paise={item.item.emi} variant="subheading" style={{ fontSize: 14 }} />
+                {!paid ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Mark ${item.item.name} EMI as paid`}
+                    onPress={() => markPayment({ loanId: item.item.loanId, month, amountPaise: item.item.emi, kind: "actual", date: todayISO() })}
+                    style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.savingsTint }}
+                  >
+                    <AppText variant="caption" color={colors.savings} style={{ fontSize: 11, fontFamily: "PlusJakartaSans_700Bold" }}>Mark paid</AppText>
+                  </Pressable>
+                ) : null}
               </View>
             );
           }

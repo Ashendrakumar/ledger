@@ -54,10 +54,11 @@ export function EntryListControls({
       </View>
       <FlatList
         horizontal
+        scrollEnabled={false}
         showsHorizontalScrollIndicator={false}
         data={FILTERS}
         keyExtractor={(item) => item.value}
-        contentContainerStyle={{ gap: 8 }}
+        contentContainerStyle={{ gap: 8, flexWrap: 'wrap' }}
         renderItem={({ item }) => {
           const meta = item.value === 'all'
             ? { icon: 'layers' as const, tint: colors.ink, text: colors.white }

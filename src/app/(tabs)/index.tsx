@@ -44,22 +44,25 @@ export default function Home() {
     const savingsPlanned = t('planned', 'saving');
     const variancePct = (actual: number, planned: number) => planned > 0 ? Math.round(((actual - planned) / planned) * 100) : null;
     const recent = entries.filter((e) => e.kind === 'actual' && e.month === month).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 6);
+    const paidEmiInMonth = (m: string) => loanPayments.filter((p) => p.month === m && (p.kind === 'actual' || p.kind === 'prepayment')).reduce((a, p) => a + p.amountPaise, 0);
+    const paidEmi = paidEmiInMonth(month);
+    const paidEmiPrev = paidEmiInMonth(previousMonth);
     return {
-      bal: balance(entries), trend: balanceTrend(entries, month),
+      bal: balance(entries, undefined, loanPayments), trend: balanceTrend(entries, month, 6, loanPayments),
       incomeTrend: monthlyTrend('income'), expenseTrend: monthlyTrend('expense'), savingsTrend: monthlyTrend('saving'),
       incomeChange: t('actual', 'income') - total(entries, previousMonth, 'actual', 'income'),
       expenseChange: t('actual', 'expense') - total(entries, previousMonth, 'actual', 'expense'),
       savingsChange: t('actual', 'saving') - total(entries, previousMonth, 'actual', 'saving'),
       incomeSharePct: { income: incomeSharePct(actualIncome), expense: incomeSharePct(t('actual', 'expense')), savings: incomeSharePct(t('actual', 'saving')) },
       plannedOut: t('planned', 'expense') + t('planned', 'saving'),
-      actualOut: t('actual', 'expense') + t('actual', 'saving'),
+      actualOut: t('actual', 'expense') + t('actual', 'saving') + paidEmi,
       expenseVariance: { amount: expenseActual - expensePlanned, pct: variancePct(expenseActual, expensePlanned) },
       savingsVariance: { amount: savingsActual - savingsPlanned, pct: variancePct(savingsActual, savingsPlanned) },
-      change: t('actual', 'income') - t('actual', 'expense') - t('actual', 'saving'),
+      change: (t('actual', 'income') - t('actual', 'expense') - t('actual', 'saving') - paidEmi) - (total(entries, previousMonth, 'actual', 'income') - total(entries, previousMonth, 'actual', 'expense') - total(entries, previousMonth, 'actual', 'saving') - paidEmiPrev),
       inc: [t('actual', 'income'), t('planned', 'income')], exp: [t('actual', 'expense'), t('planned', 'expense')], sav: [t('actual', 'saving'), t('planned', 'saving')],
       recent,
     };
-  }, [entries, month]);
+  }, [entries, month, loanPayments]);
 
   const trendMonths = useMemo(() => Array.from({ length: 6 }, (_, i) => shortMonth(shiftMonth(month, i - 5))), [month]);
 
