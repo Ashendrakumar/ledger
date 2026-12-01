@@ -7,6 +7,11 @@ export const todayISO = () => {
   return `${monthKey(d)}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+/** Default date for a new entry in the month the user is currently viewing. */
+export function dateForMonth(month: string, today = todayISO()): string {
+  return today.startsWith(`${month}-`) ? today : `${month}-01`;
+}
+
 export function shiftMonth(key: string, delta: number): string {
   const [y, m] = key.split('-').map(Number);
   const d = new Date(y, m - 1 + delta, 1);

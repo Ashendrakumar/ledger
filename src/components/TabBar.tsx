@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font } from '@/theme';
+import type { Kind } from '@/types';
 import { AppText } from './ui/AppText';
 
 type TabRoute = { key: string; name: string; params?: object };
@@ -28,6 +29,8 @@ export function TabBar({ state, descriptors, navigation }: TabBarProps) {
   const insets = useSafeAreaInsets();
   const routes = state.routes.filter((r) => TABS[r.name]);
   const left = routes.slice(0, 2), right = routes.slice(2);
+  // The + button opens the add sheet on whatever kind the active tab shows.
+  const kind: Kind = state.routes[state.index]?.name === 'plan' ? 'planned' : 'actual';
 
   const renderTab = (r: (typeof routes)[number]) => {
     const focused = state.routes[state.index]?.name === r.name;
@@ -71,7 +74,7 @@ export function TabBar({ state, descriptors, navigation }: TabBarProps) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Add transaction"
-        onPress={() => router.push('/add')}
+        onPress={() => router.push({ pathname: '/add', params: { kind } })}
         style={{ width: 60, height: 60, marginTop: -30, borderRadius: 30, borderWidth: 4, borderColor: colors.canvas, backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center' }}
       >
         <Ionicons name="add" size={28} color={colors.ink} />

@@ -14,7 +14,7 @@ import { typeStyle } from '@/components/EntryRow';
 import { useEntries } from '@/store/entries';
 import { useUi } from '@/store/ui';
 import { DEFAULT_CATEGORIES } from '@/lib/categories';
-import { monthKey, todayISO } from '@/lib/dates';
+import { dateForMonth, monthKey } from '@/lib/dates';
 import { toPaise } from '@/lib/money';
 import type { EntryType, Kind } from '@/types';
 
@@ -36,7 +36,7 @@ export default function AddEntry() {
   const [amount, setAmount] = useState(editing ? String(editing.amountPaise / 100) : '');
   const [category, setCategory] = useState(editing?.category ?? '');
   const [newCat, setNewCat] = useState('');
-  const [date, setDate] = useState(editing?.date ?? todayISO());
+  const [date, setDate] = useState(editing?.date ?? dateForMonth(month));
   const [note, setNote] = useState(editing?.note ?? '');
 
   const cats = useMemo(() => {

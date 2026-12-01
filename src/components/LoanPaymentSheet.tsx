@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import { colors, font } from '@/theme';
 import { AppText } from './ui/AppText';
 import { DateField } from './ui/DateField';
 import { Button } from './ui/Button';
-import { Segmented } from './ui/Segmented';
 import { Sheet } from './ui/Sheet';
 import { labelMonth, todayISO } from '@/lib/dates';
 import type { Loan, LoanPayment } from '@/types';
@@ -25,7 +24,7 @@ export function LoanPaymentSheet({
   loan: Loan;
   month: string | null;
   existing?: LoanPayment;
-  onSave: (segment: 'actual' | 'planned', amount: string, date: string) => void;
+  onSave: (amount: string, date: string) => void;
   onDelete?: (payment: LoanPayment) => void;
   onClose: () => void;
   overlay?: boolean;
@@ -33,7 +32,6 @@ export function LoanPaymentSheet({
   const { showError } = useToast();
   // Initialize from the existing payment (or the EMI default) — the parent keys the
   // sheet by the open month so this mounts when the sheet opens.
-  const [segment, setSegment] = useState<'actual' | 'planned'>(() => (existing?.kind === 'planned' ? 'planned' : 'actual'));
   const [amount, setAmount] = useState(() => (existing ? String(existing.amountPaise / 100) : String(loan.emiPaise / 100)));
   const [date, setDate] = useState(() => existing?.date ?? todayISO());
 
@@ -45,11 +43,11 @@ export function LoanPaymentSheet({
       showError('Enter an amount greater than zero.');
       return;
     }
-    if (segment === 'actual' && !DATE_RE.test(date)) {
+    if (!DATE_RE.test(date)) {
       showError('Enter a valid date in YYYY-MM-DD format.');
       return;
     }
-    onSave(segment, amount, date);
+    onSave(amount, date);
     onClose();
   };
 
@@ -66,13 +64,10 @@ export function LoanPaymentSheet({
           </View>
         </View>
       }>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <AppText variant="subheading">{existing ? `Edit payment — ${labelMonth(month)}` : `Record payment — ${labelMonth(month)}`}</AppText>
-        <Pressable accessibilityRole="button" accessibilityLabel="Stop editing" onPress={onClose} hitSlop={8}>
-          <AppText variant="subheading" color={colors.primary}>Done</AppText>
-        </Pressable>
+      <View style={{ gap: 2 }}>
+        <AppText variant="heading" style={{ fontSize: 22 }}>{existing ? 'Edit payment' : 'Record payment'}</AppText>
+        <AppText variant="caption" color={colors.muted}>{labelMonth(month)} · {loan.name}</AppText>
       </View>
-      <Segmented options={[{ value: 'actual', label: 'Actual' }, { value: 'planned', label: 'Planned' }]} value={segment} onChange={setSegment} />
       <View style={{ gap: 2 }}>
         <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>AMOUNT</AppText>
         <TextInput
@@ -85,12 +80,10 @@ export function LoanPaymentSheet({
           style={{ height: 48, borderRadius: 14, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text }}
         />
       </View>
-      {segment === 'actual' ? (
-        <View style={{ gap: 2 }}>
-          <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>DATE</AppText>
-          <DateField value={date} onChange={setDate} accessibilityLabel="Choose payment date" invalid={!DATE_RE.test(date)} />
-        </View>
-      ) : null}
+      <View style={{ gap: 2 }}>
+        <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>DATE</AppText>
+        <DateField value={date} onChange={setDate} accessibilityLabel="Choose payment date" invalid={!DATE_RE.test(date)} />
+      </View>
       <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Counts toward the {labelMonth(month)} installment{existing ? ' · replaces the payment already recorded' : ''}</AppText>
     </Sheet>
   );
