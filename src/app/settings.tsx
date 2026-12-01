@@ -50,7 +50,7 @@ export default function Settings() {
   const { user, signOut } = useAuth();
   const { showError } = useToast();
   const s = useSettings();
-  const { entries, clearAll, loadSample, addMany, copyPlanFromPrevious } = useEntries();
+  const { entries, loadSample, addMany, copyPlanFromPrevious } = useEntries();
   const loans = useLoans((x) => x.loans);
   const loanPayments = useLoans((x) => x.payments);
   const { month, setMonth } = useUi();
@@ -210,7 +210,6 @@ export default function Settings() {
         <Row label="Export account backup (JSON)" onPress={() => { void exportAccountJson(); }} />
         <Row label="Import from CSV" onPress={importCsv} />
         <Row label="Load sample data" onPress={() => confirm('Replace your entries with sample data?', 'Replace', loadSample)} />
-        <Row label="Delete all entries" onPress={() => confirm('Delete every entry?', 'Delete all', clearAll)} />
         <Row label="Delete account and synced data" onPress={deleteAccount} />
       </Group>
 
