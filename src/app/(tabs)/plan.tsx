@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { SwipableRow } from '@/components/SwipableRow';
 import { colors, radius } from '@/theme';
 import { Screen } from '@/components/Screen';
 import { AppText } from '@/components/ui/AppText';
@@ -141,15 +141,14 @@ export default function Plan() {
             <Card key={g.type} style={{ padding: 0, overflow: 'hidden' }}>
               <EntrySectionHeader title={g.title} icon={s.icon} totalPaise={t(g.type)} tint={s.tint} text={s.text} collapsed={closed} onToggle={() => toggle(g.type)} />
               {closed ? null : rows.length === 0 ? <View style={{ padding: 16 }}><AppText color={colors.muted} variant="caption">Nothing planned.</AppText></View> : rows.map((entry) => (
-                <View key={entry.id} style={{ overflow: 'hidden' }}>
-                  <ReanimatedSwipeable
-                    renderRightActions={() => actions(entry)}
-                    overshootRight={false}
-                    dragOffsetFromRight={-24}
-                  >
-                    <AccumulatedEntryRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
-                  </ReanimatedSwipeable>
-                </View>
+                <SwipableRow
+                  key={entry.id}
+                  renderRightActions={() => actions(entry)}
+                  overshootRight={false}
+                  containerStyle={{ overflow: 'hidden' }}
+                >
+                  <AccumulatedEntryRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
+                </SwipableRow>
               ))}
             </Card>
           );
@@ -216,15 +215,14 @@ export default function Plan() {
           ) : (
             <View style={{ gap: 6 }}>
               {filteredPlanned.map((entry) => (
-                <View key={entry.id} style={{ borderRadius: 16, overflow: 'hidden' }}>
-                  <ReanimatedSwipeable
-                    renderRightActions={() => actions(entry)}
-                    overshootRight={false}
-                    dragOffsetFromRight={-24}
-                  >
-                    <EntryCardRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
-                  </ReanimatedSwipeable>
-                </View>
+                <SwipableRow
+                  key={entry.id}
+                  renderRightActions={() => actions(entry)}
+                  overshootRight={false}
+                  containerStyle={{ borderRadius: 16, overflow: 'hidden' }}
+                >
+                  <EntryCardRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
+                </SwipableRow>
               ))}
             </View>
           )}

@@ -1,7 +1,7 @@
 import { Alert, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { SwipableRow } from '@/components/SwipableRow';
 import { colors, radius } from '@/theme';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
@@ -46,8 +46,10 @@ function GoalCard({
   };
 
   return (
-    <View style={{ borderRadius: 22, overflow: 'hidden', marginBottom: 6 }}>
-    <ReanimatedSwipeable renderRightActions={actions} overshootRight={false}>
+    <SwipableRow
+      renderRightActions={actions}
+      containerStyle={{ borderRadius: 22, overflow: 'hidden', marginBottom: 6 }}
+    >
       <Pressable onLongPress={openActions} delayLongPress={350}>
         <Card style={{ borderRadius: 22 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
@@ -87,8 +89,7 @@ function GoalCard({
           </View>
         </Card>
       </Pressable>
-    </ReanimatedSwipeable>
-    </View>
+    </SwipableRow>
   );
 }
 

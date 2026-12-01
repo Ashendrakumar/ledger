@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { SwipableRow } from '@/components/SwipableRow';
 import { colors, radius } from '@/theme';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
@@ -81,8 +81,11 @@ export default function Loans() {
     />
   );
     return (
-      <View key={loan.id} style={{ borderRadius: 22, overflow: 'hidden', marginBottom: 6 }}>
-      <ReanimatedSwipeable renderRightActions={actions} overshootRight={false}>
+      <SwipableRow
+        key={loan.id}
+        renderRightActions={actions}
+        containerStyle={{ borderRadius: 22, overflow: 'hidden', marginBottom: 6 }}
+      >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Loan ${loan.name}`}
@@ -113,8 +116,7 @@ export default function Loans() {
           <AppText variant="caption" color={colors.textSoft} style={{ fontSize: 11 }}>{formatINR(repaid)} repaid of {formatINR(loan.principalPaise)}</AppText>
         </Card>
       </Pressable>
-      </ReanimatedSwipeable>
-      </View>
+      </SwipableRow>
     );
   };
 
