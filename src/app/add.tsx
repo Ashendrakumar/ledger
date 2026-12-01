@@ -64,11 +64,10 @@ export default function AddEntry() {
 
   return (
     <Sheet
-      style={{ flex: 1 }}
       footer={<SheetActions primaryLabel={editing ? 'Save changes' : 'Save'} onPrimary={save} disabled={!canSave} />}
     >
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 8 }} style={{ flex: 1, flexShrink: 1 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flexShrink: 1 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 8 }} style={{ flexShrink: 1 }}>
           <AppText variant="heading" style={{ fontSize: 22 }}>{editing ? 'Edit entry' : 'Add entry'}</AppText>
 
           <Segmented options={[{ value: 'actual', label: 'Actual' }, { value: 'planned', label: 'Planned' }]} value={kind} onChange={setKind} />

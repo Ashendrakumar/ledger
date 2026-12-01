@@ -1,4 +1,4 @@
-import { FlatList, Pressable, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { colors, font } from '@/theme';
 import { Chip } from '@/components/ui/Chip';
@@ -52,20 +52,15 @@ export function EntryListControls({
           <Feather name={accumulated ? 'list' : 'bar-chart-2'} size={19} color={colors.primary} />
         </Pressable>
       </View>
-      <FlatList
-        horizontal
-        scrollEnabled={false}
-        showsHorizontalScrollIndicator={false}
-        data={FILTERS}
-        keyExtractor={(item) => item.value}
-        contentContainerStyle={{ gap: 8, flexWrap: 'wrap' }}
-        renderItem={({ item }) => {
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {FILTERS.map((item) => {
           const meta = item.value === 'all'
             ? { icon: 'layers' as const, tint: colors.ink, text: colors.white }
             : typeStyle(item.value);
           const selected = filter === item.value;
           return (
             <Chip
+              key={item.value}
               label={item.label}
               selected={selected}
               tint={meta.tint}
@@ -75,8 +70,8 @@ export function EntryListControls({
               onPress={() => onFilterChange(item.value)}
             />
           );
-        }}
-      />
+        })}
+      </View>
     </>
   );
 }

@@ -19,7 +19,6 @@ export function LoanPaymentSheet({
   onSave,
   onDelete,
   onClose,
-  overlay = false,
 }: {
   loan: Loan;
   month: string | null;
@@ -27,7 +26,6 @@ export function LoanPaymentSheet({
   onSave: (amount: string, date: string) => void;
   onDelete?: (payment: LoanPayment) => void;
   onClose: () => void;
-  overlay?: boolean;
 }) {
   const { showError } = useToast();
   // Initialize from the existing payment (or the EMI default) — the parent keys the
@@ -52,11 +50,11 @@ export function LoanPaymentSheet({
   };
 
   return (
-    <Sheet overlay={overlay} style={{ gap: 12 }} onDismiss={onClose}      footer={
+    <Sheet style={{ flex: 1, gap: 12 }} onDismiss={onClose}      footer={
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {existing ? (
             <View style={{ flex: 1 }}>
-              <Button label="Delete" height={52} variant="danger" onPress={() => { onDelete?.(existing); onClose(); }} />
+              <Button label="Delete" height={52} variant="danger" onPress={() => onDelete?.(existing)} />
             </View>
           ) : null}
           <View style={{ flex: 1.4 }}>

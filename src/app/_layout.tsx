@@ -100,6 +100,7 @@ export default function RootLayout() {
             <Stack.Screen name="loans" />
             <Stack.Screen name="loan-new" options={modalOpts} />
             <Stack.Screen name="loan-prepay" options={modalOpts} />
+            <Stack.Screen name="loan-payment" options={modalOpts} />
             <Stack.Screen name="loan/[id]" />
             <Stack.Screen name="settings" />
             <Stack.Screen name="goal-new" options={modalOpts} />

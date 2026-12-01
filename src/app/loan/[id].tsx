@@ -10,13 +10,11 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Money } from '@/components/ui/Money';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { LoanPaymentSheet } from '@/components/LoanPaymentSheet';
 import { LoanForeclosureSheet } from '@/components/LoanForeclosureSheet';
 import { useLoans } from '@/store/loans';
 import { getLoanOverview, dueDayOf } from '@/lib/emi';
-import { formatINR, toPaise } from '@/lib/money';
-import { labelMonth, todayISO } from '@/lib/dates';
-import type { LoanPayment } from '@/types';
+import { formatINR } from '@/lib/money';
+import { labelMonth } from '@/lib/dates';
 
 function FactRow({ label, value, last }: { label: string; value: string; last?: boolean }) {
   return (
@@ -38,12 +36,11 @@ function StatTile({ label, value, color }: { label: string; value: string; color
 
 export default function LoanDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { loans, payments, markPayment, removePayment, remove } = useLoans();
+  const { loans, payments, remove } = useLoans();
   const loan = loans.find((l) => l.id === id);
 
   const ov = useMemo(() => (loan ? getLoanOverview(loan, payments) : null), [loan, payments]);
 
-  const [sheetMonth, setSheetMonth] = useState<string | null>(null);
   const [showForeclosure, setShowForeclosure] = useState(false);
 
   if (!loan || !ov) {
@@ -57,27 +54,11 @@ export default function LoanDetail() {
   const rows = ov.schedule;
   const next = ov.nextDue;
   const targetMonth = next?.month;
-  const existing = sheetMonth ? payments.find((p) => p.loanId === loan.id && p.month === sheetMonth) : undefined;
   const loanPayments = payments.filter((p) => p.loanId === loan.id);
   const interestPaid = rows.filter((r) => r.paid || r.closed).reduce((a, r) => a + r.interest, 0);
   const payoffMonth = ov.closedIn ?? rows[rows.length - 1]?.month;
 
 
-
-  const onSheetSave = (amt: string, payDate: string) => {
-    const v = parseFloat(amt);
-    const month = sheetMonth ?? next?.month;
-    if (!month || !(v > 0)) return;
-    markPayment({ loanId: loan.id, month, amountPaise: toPaise(v), kind: 'actual', date: payDate });
-    setSheetMonth(null);
-  };
-
-  const onSheetDelete = (p: LoanPayment) => {
-    Alert.alert('Delete this payment?', `${formatINR(p.amountPaise)} recorded for ${labelMonth(p.month)} will be removed.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { removePayment(p.id); setSheetMonth(null); } },
-    ]);
-  };
 
   const delLoan = () => {
     const ids = payments.filter((p) => p.loanId === loan.id).map((p) => p.id);
@@ -135,7 +116,7 @@ export default function LoanDetail() {
       </Card>
 
       {/* Record payment start */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Open record payment" onPress={() => { if (targetMonth) setSheetMonth(targetMonth); }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Open record payment" onPress={() => { if (targetMonth) router.push({ pathname: '/loan-payment', params: { loanId: loan.id, month: targetMonth } }); }}>
         <Card style={{ gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <View style={{ gap: 2, flex: 1 }}>
@@ -185,17 +166,6 @@ export default function LoanDetail() {
       </View>
       <Button label="Delete loan" variant="danger" height={48} onPress={delLoan} />
     </Screen>
-
-    <LoanPaymentSheet
-      key={sheetMonth}
-      loan={loan}
-      month={sheetMonth}
-      existing={existing}
-      onSave={onSheetSave}
-      onDelete={onSheetDelete}
-      onClose={() => setSheetMonth(null)}
-      overlay
-    />
 
     {showForeclosure ? <LoanForeclosureSheet loan={loan} ov={ov} onClose={() => setShowForeclosure(false)} overlay /> : null}
     </View>

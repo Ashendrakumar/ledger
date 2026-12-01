@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, SectionList, View } from 'react-native';
+import { Pressable, SectionList, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { colors } from '@/theme';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
@@ -9,13 +9,11 @@ import { AppText } from '@/components/ui/AppText';
 import { Card } from '@/components/ui/Card';
 import { Money } from '@/components/ui/Money';
 import { Segmented } from '@/components/ui/Segmented';
-import { LoanPaymentSheet } from '@/components/LoanPaymentSheet';
 import { useLoans } from '@/store/loans';
 import { getLoanOverview } from '@/lib/emi';
-import { formatINR, toPaise } from '@/lib/money';
+import { formatINR } from '@/lib/money';
 import { labelMonth } from '@/lib/dates';
 import type { RowStatus } from '@/lib/emi';
-import type { LoanPayment } from '@/types';
 
 const STATUS_META: Record<RowStatus, { icon: React.ComponentProps<typeof Feather>['name']; fg: string; bg: string; label: string }> = {
   paid:     { icon: 'check',        fg: colors.income,  bg: colors.incomeTint,  label: 'Paid' },
@@ -31,10 +29,9 @@ type ScheduleTab = 'paid' | 'scheduled';
 
 export default function LoanSchedule() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { loans, payments, markPayment, removePayment } = useLoans();
+  const { loans, payments } = useLoans();
   const loan = loans.find((l) => l.id === id);
   const ov = useMemo(() => (loan ? getLoanOverview(loan, payments) : null), [loan, payments]);
-  const [sheetMonth, setSheetMonth] = useState<string | null>(null);
   const [tab, setTab] = useState<ScheduleTab>('scheduled');
 
   if (!loan || !ov) {
@@ -47,24 +44,9 @@ export default function LoanSchedule() {
 
   const rows = ov.schedule;
   const loanPayments = payments.filter((p) => p.loanId === loan.id);
-  const existing = sheetMonth ? payments.find((p) => p.loanId === loan.id && p.month === sheetMonth) : undefined;
   const paidRows = rows.filter((r) => r.status === 'paid' || r.status === 'closed');
   const scheduledRows = rows.filter((r) => r.status !== 'paid' && r.status !== 'closed');
   const visibleRows = tab === 'paid' ? paidRows : scheduledRows;
-
-  const onSheetSave = (amt: string, payDate: string) => {
-    const v = parseFloat(amt);
-    if (!sheetMonth || !(v > 0)) return;
-    markPayment({ loanId: loan.id, month: sheetMonth, amountPaise: toPaise(v), kind: 'actual', date: payDate });
-    setSheetMonth(null);
-  };
-
-  const onSheetDelete = (p: LoanPayment) => {
-    Alert.alert('Delete this payment?', `${formatINR(p.amountPaise)} recorded for ${labelMonth(p.month)} will be removed.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { removePayment(p.id); setSheetMonth(null); } },
-    ]);
-  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -92,7 +74,7 @@ export default function LoanSchedule() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${labelMonth(item.month)} installment, ${meta.label}`}
-                  onPress={() => { if (item.status !== 'closed') setSheetMonth(item.month); }}
+                  onPress={() => { if (item.status !== 'closed') router.push({ pathname: '/loan-payment', params: { loanId: loan.id, month: item.month } }); }}
                   style={{ gap: 6, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: index ? 1 : 0, borderTopColor: paid ? 'transparent' : colors.border }}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, justifyContent: 'space-between' }}>
@@ -125,16 +107,6 @@ export default function LoanSchedule() {
         </Card>
       </Screen>
 
-      <LoanPaymentSheet
-        key={sheetMonth}
-        loan={loan}
-        month={sheetMonth}
-        existing={existing}
-        onSave={onSheetSave}
-        onDelete={onSheetDelete}
-        onClose={() => setSheetMonth(null)}
-        overlay
-      />
     </View>
   );
 }
