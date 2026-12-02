@@ -34,6 +34,7 @@ export default function Plan() {
   const { entries, remove, copyPlanFromPrevious } = useEntries();
   const { loans, payments } = useLoans();
   const month = useUi((state) => state.month);
+  const setMonth = useUi((state) => state.setMonth);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<EntryType | 'all'>('all');
   const [query, setQuery] = useState('');
@@ -92,7 +93,7 @@ export default function Plan() {
   };
   return (
     <>
-      <Screen header={<ScreenHeader title="Plan" back={accumulated} onBackPress={() => setAccumulated(false)} />} contentContainerStyle={{ gap: 12 }}>
+      <Screen header={<ScreenHeader title="Plan" back={accumulated} onBackPress={() => setAccumulated(false)} month={month} onMonthChange={setMonth} />} contentContainerStyle={{ gap: 12 }}>
 
       {accumulated ? <View style={{ backgroundColor: colors.ink, borderRadius: radius.hero, padding: 18, gap: 12 }}>
         <View style={{ flexDirection: 'row', gap: 8 }}>

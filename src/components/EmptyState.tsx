@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Feather } from '@expo/vector-icons';
-import { colors, radius } from '@/theme';
+import { colors, isDark, radius } from '@/theme';
 import { Button } from '@/components/ui/Button';
 import { AppText } from '@/components/ui/AppText';
 
@@ -82,6 +82,8 @@ function FinanceEmptyIllustration({ variant }: { variant: 'goal' | 'loan' | 'act
 }
 
 export function EmptyState({ title, description, actionLabel, onAction, compact = false, variant, hint, secondaryLabel, onSecondary }: Props) {
+  const actionIconColor = isDark() ? colors.ink : colors.white;
+
   if (variant) {
     return (
       <View style={{ alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 22 }}>
@@ -90,7 +92,7 @@ export function EmptyState({ title, description, actionLabel, onAction, compact 
           <AppText variant="subheading" style={{ fontSize: 17, textAlign: 'center' }}>{title}</AppText>
           <AppText variant="caption" color={colors.muted} style={{ lineHeight: 18, textAlign: 'center', fontSize: 12 }}>{description}</AppText>
         </View>
-        <Button label={actionLabel} icon={<Feather name="plus-circle" size={16} color={colors.mint} />} onPress={onAction} height={44} />
+        <Button label={actionLabel} icon={<Feather name="plus" size={17} color={actionIconColor} />} onPress={onAction} height={44} />
         {secondaryLabel && onSecondary ? <Button label={secondaryLabel} variant="ghost" onPress={onSecondary} height={40} /> : null}
         {hint ? <AppText variant="caption" color={colors.muted} style={{ fontSize: 10, textAlign: 'center' }}>{hint}</AppText> : null}
       </View>
@@ -105,7 +107,7 @@ export function EmptyState({ title, description, actionLabel, onAction, compact 
       </View>
       <Button
         label={actionLabel}
-        icon={<Feather name="plus" size={17} color={colors.mint} />}
+        icon={<Feather name="plus" size={17} color={actionIconColor} />}
         onPress={onAction}
         height={44}
         style={{ alignSelf: 'stretch' }}

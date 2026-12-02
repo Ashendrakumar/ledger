@@ -61,6 +61,7 @@ export default function Activity() {
   const payments = useLoans((state) => state.payments);
   const markPayment = useLoans((state) => state.markPayment);
   const month = useUi((state) => state.month);
+  const setMonth = useUi((state) => state.setMonth);
   const [filter, setFilter] = useState<EntryType | "all">("all");
   const [q, setQ] = useState("");
   const [collapsed, setCollapsed] = useState<Record<EntryType | "emi", boolean>>({
@@ -251,6 +252,8 @@ export default function Activity() {
               title="Actual"
               back={accumulated}
               onBackPress={() => setAccumulated(false)}
+              month={month}
+              onMonthChange={setMonth}
             />
 
             {accumulated ? (

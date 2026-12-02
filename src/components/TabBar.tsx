@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font } from '@/theme';
 import type { Kind } from '@/types';
@@ -46,6 +47,7 @@ export function TabBar({ state, descriptors, navigation }: TabBarProps) {
         onPress={() => {
           const event = routeNav?.emit?.({ type: 'tabPress', target: r.key, canPreventDefault: true });
           if (focused || event?.defaultPrevented) return;
+          Haptics.selectionAsync().catch(() => {});
           if (routeNav?.navigate) {
             routeNav.navigate(r.name, r.params);
           } else {

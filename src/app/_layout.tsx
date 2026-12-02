@@ -98,6 +98,7 @@ export default function RootLayout() {
             </Stack.Protected>
             <Stack.Protected guard={setupComplete}>
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="quick-actions" options={modalOpts} />
             <Stack.Screen name="goals" />
             <Stack.Screen name="loans" />
             <Stack.Screen name="loan-new" options={modalOpts} />

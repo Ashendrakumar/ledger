@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -10,16 +10,15 @@ import { Money } from '@/components/ui/Money';
 import { Sparkline } from '@/components/charts/Sparkline';
 import { EntryRow, typeStyle } from '@/components/EntryRow';
 import { PlanActualCard } from '@/components/PlanActualCard';
-import { ProfileMenuButton } from '@/components/ProfileMenuButton';
 import { EmptyState } from '@/components/EmptyState';
-import { MonthMenu } from '@/components/MonthMenu';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
 import { useGoals } from '@/store/goals';
 import { useUi } from '@/store/ui';
 import { balance, balanceTrend, total } from '@/lib/selectors';
 import { aggregateLoans, buildSchedule, dueDayOf } from '@/lib/emi';
-import { fullMonth, shiftMonth, shortMonth, labelMonth } from '@/lib/dates';
+import { shiftMonth, shortMonth, labelMonth } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 
 export default function Home() {
@@ -30,7 +29,6 @@ export default function Home() {
   const loans = useLoans((s) => s.loans);
   const loanPayments = useLoans((s) => s.payments);
   const goals = useGoals((s) => s.goals);
-  const [monthMenu, setMonthMenu] = useState(false);
 
   const d = useMemo(() => {
     const t = (kind: 'actual' | 'planned', type: 'income' | 'expense' | 'saving') => total(entries, month, kind, type);
@@ -92,25 +90,11 @@ export default function Home() {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const open = (type: string) => router.push({ pathname: '/breakdown/[type]', params: { type } });
 
-  const header = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <View style={{ flex: 1 }}>
-        <AppText variant="caption" color={colors.textSoft} style={{ fontSize: 11 }}>{greeting}</AppText>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Change month, currently ${fullMonth(month)}`} onPress={() => setMonthMenu(true)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 3, alignSelf: 'flex-start', minHeight: 28 }}>
-          <AppText variant="heading" color={colors.text} style={{ fontSize: 15 }}>{fullMonth(month)}</AppText>
-          <Feather name="chevron-down" size={15} color={colors.text} />
-        </Pressable>
-      </View>
-      <ProfileMenuButton overdueCount={overdue} />
-    </View>
-  );
+  const header = <ScreenHeader title={greeting} month={month} onMonthChange={setMonth} overdueCount={overdue} />;
 
   return (
     <>
       <Screen header={header}>
-      <MonthMenu visible={monthMenu} month={month} onChange={setMonth} onClose={() => setMonthMenu(false)} />
-
       <ScrollView
         horizontal
         nestedScrollEnabled

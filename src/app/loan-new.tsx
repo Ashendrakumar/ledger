@@ -8,10 +8,11 @@ import { SheetActions } from '@/components/ui/SheetActions';
 import { AppText } from '@/components/ui/AppText';
 import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
+import { MonthMenu } from '@/components/MonthMenu';
 import { Money } from '@/components/ui/Money';
 import { useLoans } from '@/store/loans';
 import { useEntries } from '@/store/entries';
-import { shiftMonth, monthKey, labelMonth } from '@/lib/dates';
+import { shiftMonth, monthKey, labelMonth, fullMonth } from '@/lib/dates';
 import { formatINR, toPaise } from '@/lib/money';
 import { buildSchedule, computeLoanTotals } from '@/lib/emi';
 
@@ -29,6 +30,7 @@ export default function NewLoan() {
   const [rate, setRate] = useState(editing ? String(editing.annualRatePct) : '');
   const [tenure, setTenure] = useState(editing ? String(editing.tenureMonths) : '36');
   const [startMonth, setStartMonth] = useState(editing?.startMonth ?? shiftMonth(monthKey(new Date()), 1));
+  const [startMonthMenu, setStartMonthMenu] = useState(false);
   const [dueDay, setDueDay] = useState(editing ? String(editing.dueDay ?? 5) : '5');
   const principalValue = parseFloat(principal);
   const rateValue = parseFloat(rate) || 0;
@@ -36,6 +38,9 @@ export default function NewLoan() {
   const dueDayValue = parseInt(dueDay, 10);
   const dueDayOk = Number.isInteger(dueDayValue) && dueDayValue >= 1 && dueDayValue <= 31;
   const monthOk = MONTH_RE.test(startMonth);
+  const nowMonth = monthKey(new Date());
+  const minStartMonth = editing && editing.startMonth < shiftMonth(nowMonth, -480) ? editing.startMonth : shiftMonth(nowMonth, -480);
+  const maxStartMonth = editing && editing.startMonth > shiftMonth(nowMonth, 120) ? editing.startMonth : shiftMonth(nowMonth, 120);
 
   const totals = useMemo(
     () => computeLoanTotals(toPaise(principalValue || 0), rateValue, tenureValue),
@@ -78,6 +83,7 @@ export default function NewLoan() {
   };
 
   return (
+    <>
     <Sheet style={{ flex: 1 }} footer={<SheetActions primaryLabel={editing ? 'Save changes' : 'Add loan'} onPrimary={save} disabled={!ok} />}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 8 }} style={{ flex: 1, flexShrink: 1 }}>
@@ -134,8 +140,16 @@ export default function NewLoan() {
 
           <View style={{ gap: 6 }}>
             <AppText variant="label" color={colors.muted}>START MONTH</AppText>
-            <TextInput accessibilityLabel="Start month, year-month" value={startMonth} onChangeText={setStartMonth} placeholder="YYYY-MM" placeholderTextColor={colors.muted} keyboardType="numbers-and-punctuation" maxLength={7} style={[field, !monthOk && { borderColor: colors.danger }]} />
-            <AppText variant="caption" color={monthOk ? colors.muted : colors.danger} style={{ fontSize: 12 }}>{monthOk ? 'Loan starts this month (YYYY-MM)' : 'Use the format YYYY-MM, for example 2027-03'}</AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Start month, currently ${monthOk ? fullMonth(startMonth) : startMonth}`}
+              onPress={() => setStartMonthMenu(true)}
+              style={[{ height: 52, borderRadius: 16, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, !monthOk && { borderColor: colors.danger }]}
+            >
+              <AppText variant="body" color={monthOk ? colors.text : colors.danger}>{monthOk ? fullMonth(startMonth) : startMonth}</AppText>
+              <Feather name="calendar" size={18} color={colors.muted} />
+            </Pressable>
+            <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Select the month the loan starts.</AppText>
           </View>
 
           {/* Live estimate */}
@@ -173,5 +187,14 @@ export default function NewLoan() {
         </ScrollView>
       </KeyboardAvoidingView>
     </Sheet>
+    <MonthMenu
+      visible={startMonthMenu}
+      month={startMonth}
+      onChange={setStartMonth}
+      onClose={() => setStartMonthMenu(false)}
+      minMonth={minStartMonth}
+      maxMonth={maxStartMonth}
+    />
+    </>
   );
 }

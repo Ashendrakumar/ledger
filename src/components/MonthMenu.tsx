@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -11,22 +11,20 @@ interface Props {
   month: string;
   onChange: (m: string) => void;
   onClose: () => void;
+  minMonth?: string;
+  maxMonth?: string;
 }
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-function NativeMonthPicker({ visible, month, onChange, onClose }: Props) {
+function NativeMonthPicker({ visible, month, onChange, onClose, minMonth: minMonthProp, maxMonth: maxMonthProp }: Props) {
   const insets = useSafeAreaInsets();
   const now = monthKey(new Date());
-  const minMonth = shiftMonth(now, -36);
-  const maxMonth = shiftMonth(now, 3);
+  const minMonth = minMonthProp ?? shiftMonth(now, -36);
+  const maxMonth = maxMonthProp ?? shiftMonth(now, 3);
   const minYear = Number(minMonth.slice(0, 4));
   const maxYear = Number(maxMonth.slice(0, 4));
   const [year, setYear] = useState(() => Number(month.slice(0, 4)));
-
-  useEffect(() => {
-    if (visible) setYear(Number(month.slice(0, 4)));
-  }, [visible, month]);
 
   const canGoBack = year > minYear;
   const canGoForward = year < maxYear;
@@ -99,13 +97,18 @@ function NativeMonthPicker({ visible, month, onChange, onClose }: Props) {
 }
 
 /** Uses a JS month grid on mobile; web keeps a scrollable month list. */
-export function MonthMenu({ visible, month, onChange, onClose }: Props) {
+export function MonthMenu({ visible, month, onChange, onClose, minMonth: minMonthProp, maxMonth: maxMonthProp }: Props) {
   const insets = useSafeAreaInsets();
+  if (!visible) return null;
+
   const now = monthKey(new Date());
-  const months = Array.from({ length: 40 }, (_, i) => shiftMonth(now, 3 - i));
+  const minMonth = minMonthProp ?? shiftMonth(now, -36);
+  const maxMonth = maxMonthProp ?? shiftMonth(now, 3);
+  const months: string[] = [];
+  for (let cursor = maxMonth; cursor >= minMonth; cursor = shiftMonth(cursor, -1)) months.push(cursor);
 
   if (Platform.OS !== 'web') {
-    return visible ? <NativeMonthPicker visible={visible} month={month} onChange={onChange} onClose={onClose} /> : null;
+    return <NativeMonthPicker visible={visible} month={month} onChange={onChange} onClose={onClose} minMonth={minMonth} maxMonth={maxMonth} />;
   }
 
   return (

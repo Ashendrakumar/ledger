@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
+  Image,
   Pressable,
   TextInput,
   View,
@@ -75,23 +76,23 @@ export default function Login() {
       <View
         style={{
           flex: 1,
-          paddingTop: insets.top + 56,
+          paddingTop: insets.top + 24,
           paddingHorizontal: 20,
-          gap: 18,
+          gap: 14,
         }}
       >
-        <View
+        <Image
+          source={require("../../../assets/icon-76.png")}
+          accessible
+          accessibilityLabel="Ledger app logo"
           style={{
-            width: 64,
-            height: 64,
-            borderRadius: 20,
-            backgroundColor: colors.incomeTint,
-            alignItems: "center",
-            justifyContent: "center",
+            width: 52,
+            height: 52,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: colors.border,
           }}
-        >
-          <Feather name="credit-card" size={32} color={colors.primary} />
-        </View>
+        />
         <AppText
           variant="display"
           color={colors.text}
@@ -106,6 +107,68 @@ export default function Login() {
           Plan each month, log what you actually spend, and watch your balance
           grow.
         </AppText>
+        <View style={{ gap: 8, maxWidth: 340 }}>
+          <View
+            style={{
+              minHeight: 44,
+              borderRadius: 14,
+              backgroundColor: colors.ink,
+              paddingHorizontal: 12,
+              paddingVertical: 9,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            }}
+          >
+            <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>
+              Balance, all months
+            </AppText>
+            <AppText variant="subheading" color={colors.mint}>
+              ₹1,84,300
+            </AppText>
+          </View>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View
+              style={{
+                flex: 1,
+                minHeight: 48,
+                borderRadius: 14,
+                backgroundColor: colors.ink,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                justifyContent: "center",
+                gap: 2,
+              }}
+            >
+              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                Planned
+              </AppText>
+              <AppText variant="subheading" color={colors.white} style={{ fontSize: 14 }}>
+                ₹75,000
+              </AppText>
+            </View>
+            <View
+              style={{
+                flex: 1,
+                minHeight: 48,
+                borderRadius: 14,
+                backgroundColor: colors.ink,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                justifyContent: "center",
+                gap: 2,
+              }}
+            >
+              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                Actual
+              </AppText>
+              <AppText variant="subheading" color={colors.white} style={{ fontSize: 14 }}>
+                ₹63,350
+              </AppText>
+            </View>
+          </View>
+        </View>
       </View>
 
       <View

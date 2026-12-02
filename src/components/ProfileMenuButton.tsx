@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { aggregateLoans } from '@/lib/emi';
@@ -17,31 +17,12 @@ export function ProfileMenuButton({ overdueCount: providedOverdueCount }: Props)
     [providedOverdueCount, loans, payments],
   );
 
-  const openNotifications = () => {
-    if (overdueCount > 0) {
-      Alert.alert('EMI reminder', `${overdueCount} loan instalment${overdueCount === 1 ? ' is' : 's are'} overdue.`, [
-        { text: 'Later', style: 'cancel' },
-        { text: 'View loans', onPress: () => router.push('/loans') },
-      ]);
-    } else {
-      Alert.alert('All caught up', 'No overdue EMIs or alerts right now.');
-    }
-  };
-
-  const openMenu = () => {
-    Alert.alert('Quick actions', undefined, [
-      { text: 'Notifications', onPress: openNotifications },
-      { text: 'Settings', onPress: () => router.push('/settings') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  };
-
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={overdueCount > 0 ? `Profile menu, ${overdueCount} overdue EMI alert${overdueCount === 1 ? '' : 's'}` : 'Profile menu'}
-      accessibilityHint="Open Notifications and Settings"
-      onPress={openMenu}
+      accessibilityHint="Open quick actions and notification status"
+      onPress={() => router.push('/quick-actions')}
       style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}
     >
       <Feather name="user" size={19} color={colors.white} />

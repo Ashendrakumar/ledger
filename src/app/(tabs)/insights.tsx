@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { colors } from '@/theme';
@@ -15,22 +15,63 @@ import { useUi } from '@/store/ui';
 import { byCategory, monthlyHistory, total } from '@/lib/selectors';
 import { getLoanOverview } from '@/lib/emi';
 import { formatINR } from '@/lib/money';
-import { labelMonth, shortMonth } from '@/lib/dates';
+import { labelMonth, shortMonth, shiftMonth } from '@/lib/dates';
 import { typeStyle } from '@/components/EntryRow';
+
+function QuickInsightRow({
+  icon,
+  iconColor,
+  tint,
+  title,
+  detail,
+}: {
+  icon: ComponentProps<typeof Feather>['name'];
+  iconColor: string;
+  tint: string;
+  title: string;
+  detail: string;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
+        <Feather name={icon} size={16} color={iconColor} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <AppText variant="caption" color={colors.muted} style={{ fontSize: 11 }}>{title}</AppText>
+        <AppText variant="body" style={{ fontSize: 14, lineHeight: 19 }}>{detail}</AppText>
+      </View>
+    </View>
+  );
+}
 
 export default function Insights() {
   const entries = useEntries((s) => s.entries);
   const month = useUi((state) => state.month);
+  const setMonth = useUi((state) => state.setMonth);
   const loans = useLoans((s) => s.loans);
   const loanPayments = useLoans((s) => s.payments);
 
   const d = useMemo(() => {
-    const cats = byCategory(entries, month, 'expense').filter((c) => c.actual > 0).sort((a, b) => b.actual - a.actual);
+    const allCats = byCategory(entries, month, 'expense');
+    const cats = allCats.filter((c) => c.actual > 0).sort((a, b) => b.actual - a.actual);
     const spent = cats.reduce((a, c) => a + c.actual, 0);
     const income = total(entries, month, 'actual', 'income');
     const saved = total(entries, month, 'actual', 'saving');
-    const over = byCategory(entries, month, 'expense').filter((c) => c.planned > 0 && c.actual > c.planned).sort((a, b) => (b.actual - b.planned) - (a.actual - a.planned))[0];
-    return { cats, spent, rate: income ? Math.round((saved / income) * 100) : 0, over, hist: monthlyHistory(entries, month) };
+    const over = allCats.filter((c) => c.planned > 0 && c.actual > c.planned).sort((a, b) => (b.actual - b.planned) - (a.actual - a.planned))[0];
+    const previousMonth = shiftMonth(month, -1);
+    const previousSpent = total(entries, previousMonth, 'actual', 'expense');
+    const plannedExpense = allCats.reduce((sum, category) => sum + category.planned, 0);
+    return {
+      cats,
+      spent,
+      plannedExpense,
+      previousMonth,
+      previousSpent,
+      spendingChangePct: previousSpent ? Math.round(((spent - previousSpent) / previousSpent) * 100) : null,
+      rate: income ? Math.round((saved / income) * 100) : 0,
+      over,
+      hist: monthlyHistory(entries, month),
+    };
   }, [entries, month]);
 
   const debt = useMemo(() => {
@@ -53,11 +94,48 @@ export default function Insights() {
     return { emi, income, ratio, band, remainingInterest, payoffMonth };
   }, [loans, loanPayments, entries, month]);
 
-  const header = <ScreenHeader title="Insights" />;
+  const header = <ScreenHeader title="Insights" month={month} onMonthChange={setMonth} />;
 
   return (
     <>
       <Screen header={header}>
+      <Card style={{ gap: 14 }}>
+        <AppText variant="subheading">Quick takeaways</AppText>
+        <QuickInsightRow
+          icon="tag"
+          iconColor={colors.expense}
+          tint={colors.expenseTint}
+          title="Top expense"
+          detail={d.cats[0] ? `${d.cats[0].category} · ${formatINR(d.cats[0].actual)}` : 'No expenses recorded this month.'}
+        />
+        <QuickInsightRow
+          icon="target"
+          iconColor={d.spent > d.plannedExpense && d.plannedExpense > 0 ? colors.expense : colors.income}
+          tint={d.spent > d.plannedExpense && d.plannedExpense > 0 ? colors.expenseTint : colors.incomeTint}
+          title="Expense plan"
+          detail={
+            d.plannedExpense > 0
+              ? d.spent > d.plannedExpense
+                ? `${formatINR(d.spent - d.plannedExpense)} over plan.`
+                : `${formatINR(d.plannedExpense - d.spent)} left of ${formatINR(d.plannedExpense)}.`
+              : 'No expense plan set for this month.'
+          }
+        />
+        <QuickInsightRow
+          icon={d.spendingChangePct === null ? 'activity' : d.spendingChangePct > 0 ? 'trending-up' : d.spendingChangePct < 0 ? 'trending-down' : 'minus'}
+          iconColor={d.spendingChangePct === null || d.spendingChangePct === 0 ? colors.muted : d.spendingChangePct > 0 ? colors.expense : colors.income}
+          tint={d.spendingChangePct === null || d.spendingChangePct === 0 ? colors.track : d.spendingChangePct > 0 ? colors.expenseTint : colors.incomeTint}
+          title="Spending vs last month"
+          detail={
+            d.spendingChangePct === null
+              ? `No spending to compare with ${labelMonth(d.previousMonth)}.`
+              : d.spendingChangePct === 0
+                ? `Same as ${labelMonth(d.previousMonth)}.`
+                : `${Math.abs(d.spendingChangePct)}% ${d.spendingChangePct > 0 ? 'higher' : 'lower'} than ${labelMonth(d.previousMonth)}.`
+          }
+        />
+      </Card>
+
       <Card style={{ gap: 12 }}>
         <AppText variant="subheading">Where your money went</AppText>
         {d.cats.length === 0 ? <AppText color={colors.muted} variant="caption">No spending logged this month.</AppText> : (

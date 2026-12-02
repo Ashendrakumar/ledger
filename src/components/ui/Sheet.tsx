@@ -61,7 +61,7 @@ export function Sheet({ children, footer, style, maxHeight = '92%', onDismiss, o
   }));
 
   return (
-    <View style={overlay ? { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', zIndex: 1000, elevation: 1000 } : { flex: 1, justifyContent: 'flex-end' }}>
+    <View style={overlay ? { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', zIndex: 1000, elevation: 1000 } : { flex: 1, justifyContent: 'flex-end' }}>
       <BlurView
         intensity={isDark() ? 14 : 24}
         tint="dark"
