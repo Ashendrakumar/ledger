@@ -4,10 +4,12 @@ import { authenticatedRequest, ApiError } from './api';
 import { useEntries } from '@/store/entries';
 import { useGoals } from '@/store/goals';
 import { useLoans } from '@/store/loans';
+import { useSmsCapture, type SmsCaptureState } from '@/store/smsCapture';
 
 type Resource = 'entries' | 'goals' | 'loans' | 'loan-payments';
 type DomainRecord = Entry | Goal | Loan | LoanPayment;
-type Snapshot = { entries: Entry[]; goals: Goal[]; loans: Loan[]; payments: LoanPayment[] };
+type SmsCaptureSnapshot = Pick<SmsCaptureState, 'enabled' | 'lastScannedAt' | 'suggestions'>;
+type Snapshot = { entries: Entry[]; goals: Goal[]; loans: Loan[]; payments: LoanPayment[]; smsCapture: SmsCaptureSnapshot };
 type Change = {
   opId: string;
   resource: Resource;
@@ -32,7 +34,13 @@ const outboxKey = (userId: string) => `ledger.sync-outbox.${userId}`;
 const cacheKey = (userId: string) => `ledger.domain-cache.${userId}`;
 const cursorKey = (userId: string) => `ledger.sync-cursor.${userId}`;
 const bootstrapKey = (userId: string) => `ledger.sync-bootstrapped.${userId}`;
-const emptySnapshot = (): Snapshot => ({ entries: [], goals: [], loans: [], payments: [] });
+const emptySnapshot = (): Snapshot => ({
+  entries: [],
+  goals: [],
+  loans: [],
+  payments: [],
+  smsCapture: { enabled: false, lastScannedAt: null, suggestions: [] },
+});
 
 let generation = 0;
 let activeUserId: string | null = null;
@@ -54,6 +62,11 @@ function currentSnapshot(): Snapshot {
     goals: useGoals.getState().goals,
     loans: useLoans.getState().loans,
     payments: useLoans.getState().payments,
+    smsCapture: {
+      enabled: useSmsCapture.getState().enabled,
+      lastScannedAt: useSmsCapture.getState().lastScannedAt,
+      suggestions: useSmsCapture.getState().suggestions,
+    },
   };
 }
 
@@ -63,6 +76,7 @@ function applySnapshot(snapshot: Snapshot) {
     useEntries.setState({ entries: snapshot.entries });
     useGoals.setState({ goals: snapshot.goals });
     useLoans.setState({ loans: snapshot.loans, payments: snapshot.payments });
+    useSmsCapture.setState(snapshot.smsCapture);
   } finally {
     suppressStoreEvents = false;
   }
@@ -73,11 +87,12 @@ async function persistSnapshot(snapshot: Snapshot) {
     ['ledger.entries', JSON.stringify({ state: { entries: snapshot.entries }, version: 1 })],
     ['ledger.goals', JSON.stringify({ state: { goals: snapshot.goals }, version: 1 })],
     ['ledger.loans', JSON.stringify({ state: { loans: snapshot.loans, payments: snapshot.payments }, version: 2 })],
+    ['ledger.sms-capture', JSON.stringify({ state: snapshot.smsCapture, version: 1 })],
   ]);
 }
 
 async function waitForStoreHydration() {
-  const stores = [useEntries, useGoals, useLoans];
+  const stores = [useEntries, useGoals, useLoans, useSmsCapture];
   await Promise.all(stores.map((store) => new Promise<void>((resolve) => {
     if (store.persist.hasHydrated()) {
       resolve();

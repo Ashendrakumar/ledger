@@ -59,7 +59,6 @@ export default function Plan() {
   const summaryTotal = filteredPlanned.reduce((sum, entry) => sum + entry.amountPaise, 0);
   const summaryLabel = filter === 'all' ? 'All' : GROUPS.find((group) => group.type === filter)?.title ?? 'All';
   const t = (type: EntryType) => total(entries, month, 'planned', type);
-  const left = t('income') - t('expense') - t('saving') - emiPaid;
 
   const emiRows = useMemo(
     () =>
@@ -71,6 +70,7 @@ export default function Plan() {
   const emiTotal = emiRows.reduce((a, r) => a + r.row.emi, 0);
   const emiLeft = emiRows.reduce((a, r) => a + (r.row.paid ? 0 : Math.max(0, r.row.emi - r.row.paidAmount)), 0);
   const emiPaid = emiRows.reduce((a, r) => a + (r.row.paid ? r.row.emi : r.row.paidAmount), 0);
+  const left = t('income') - t('expense') - t('saving') - emiPaid;
 
   const confirmDelete = (entry: Entry) =>
     Alert.alert('Delete this entry?', `${entry.note || entry.category} will be removed.`, [
@@ -121,7 +121,7 @@ export default function Plan() {
         </View>
       </View> : null}
 
-      {!accumulated && (planned.length > 0 || normalizedQuery.length > 0) ? (
+      {!accumulated ? (
         <EntryListControls
           query={query}
           onQueryChange={setQuery}
@@ -131,7 +131,7 @@ export default function Plan() {
           onToggleAccumulated={showAccumulated}
         />
       ) : null}
-      {!accumulated && (planned.length > 0 || normalizedQuery.length > 0) ? <EntryListSummary label={summaryLabel} count={filteredPlanned.length} totalPaise={summaryTotal} /> : null}
+      {!accumulated ? <EntryListSummary label={summaryLabel} count={filteredPlanned.length} totalPaise={summaryTotal} /> : null}
 
       {accumulated ? <>
         {GROUPS.map((g) => {
@@ -204,14 +204,10 @@ export default function Plan() {
         <View style={{ marginTop: -4 }}>
           {filteredPlanned.length === 0 ? (
             <EmptyState
-              title={planned.length === 0 ? `Nothing planned for ${fullMonth(month)}` : 'No matching entries'}
-              description={planned.length === 0 ? 'Plan your rent, food, travel and savings so you can see how you are doing against it.' : 'Try changing your search or filter, or add a planned entry.'}
+              title={planned.length === 0 ? 'Nothing planned yet' : 'No matching entries'}
+              description={planned.length === 0 ? 'Add your first planned entry to start planning this month.' : 'Try changing your search or filter, or add a planned entry.'}
               actionLabel="Add planned entry"
               onAction={() => router.push({ pathname: '/add', params: { kind: 'planned' } })}
-              variant={planned.length === 0 ? 'planned' : undefined}
-              secondaryLabel={planned.length === 0 ? `Copy plan from ${fullMonth(shiftMonth(month, -1))}` : undefined}
-              onSecondary={planned.length === 0 ? () => copyPlanFromPrevious(month) : undefined}
-              hint={planned.length === 0 ? 'Or build a standard plan from your income.' : undefined}
             />
           ) : (
             <View style={{ gap: 6 }}>
@@ -227,6 +223,17 @@ export default function Plan() {
               ))}
             </View>
           )}
+          {planned.length === 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => copyPlanFromPrevious(month)}
+              style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 }}
+            >
+              <AppText variant="caption" color={colors.primary}>
+                Copy plan from {fullMonth(shiftMonth(month, -1))}
+              </AppText>
+            </Pressable>
+          ) : null}
           </View>
       )}
 

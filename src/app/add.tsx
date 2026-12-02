@@ -16,7 +16,9 @@ import { useUi } from '@/store/ui';
 import { DEFAULT_CATEGORIES } from '@/lib/categories';
 import { dateForMonth, monthKey } from '@/lib/dates';
 import { toPaise } from '@/lib/money';
-import type { EntryType, Kind } from '@/types';
+import { useSmsCapture } from '@/store/smsCapture';
+import type { Entry, EntryType, Kind, SmsCapture } from '@/types';
+import { useLoans } from '@/store/loans';
 
 const TYPES: { value: EntryType; label: string }[] = [
   { value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }, { value: 'saving', label: 'Savings' },
@@ -26,18 +28,48 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const field = { height: 52, borderRadius: 16, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text } as const;
 
 export default function AddEntry() {
-  const { id, kind: initialKind } = useLocalSearchParams<{ id?: string; kind?: Kind }>();
+  const {
+    id,
+    kind: initialKind,
+    type: initialType,
+    smsSuggestionId,
+    smsMessageIdHash,
+    smsMerchant,
+    smsAccountTail,
+    smsReference,
+    smsDate,
+    smsAmountPaise,
+    smsCategory,
+    smsType,
+    smsLoanId,
+  } = useLocalSearchParams<{
+    id?: string;
+    kind?: Kind;
+    type?: EntryType;
+    smsSuggestionId?: string;
+    smsMessageIdHash?: string;
+    smsMerchant?: string;
+    smsAccountTail?: string;
+    smsReference?: string;
+    smsDate?: string;
+    smsAmountPaise?: string;
+    smsCategory?: string;
+    smsType?: EntryType;
+    smsLoanId?: string;
+  }>();
   const { entries, add, update, remove } = useEntries();
   const month = useUi((s) => s.month);
   const editing = useMemo(() => entries.find((e) => e.id === id), [entries, id]);
 
-  const [kind, setKind] = useState<Kind>(editing?.kind ?? (initialKind === 'planned' ? 'planned' : 'actual'));
-  const [type, setType] = useState<EntryType>(editing?.type ?? 'expense');
-  const [amount, setAmount] = useState(editing ? String(editing.amountPaise / 100) : '');
-  const [category, setCategory] = useState(editing?.category ?? '');
+  const isSmsSuggestion = !!smsSuggestionId;
+  const [kind, setKind] = useState<Kind>(editing?.kind ?? (!isSmsSuggestion && initialKind === 'planned' ? 'planned' : 'actual'));
+  const [type, setType] = useState<EntryType>(editing?.type ?? (smsType === 'income' ? 'income' : initialType === 'income' || initialType === 'saving' ? initialType : 'expense'));
+  const [amount, setAmount] = useState(editing ? String(editing.amountPaise / 100) : smsAmountPaise ? String(Number(smsAmountPaise) / 100) : '');
+  const [category, setCategory] = useState(editing?.category ?? smsCategory ?? '');
   const [newCat, setNewCat] = useState('');
-  const [date, setDate] = useState(editing?.date ?? dateForMonth(month));
+  const [date, setDate] = useState(editing?.date ?? smsDate ?? dateForMonth(month));
   const [note, setNote] = useState(editing?.note ?? '');
+  const [merchant, setMerchant] = useState(smsMerchant ?? '');
 
   const cats = useMemo(() => {
     const used = entries.filter((e) => e.type === type).map((e) => e.category);
@@ -46,14 +78,94 @@ export default function AddEntry() {
 
   const value = parseFloat(amount);
   const dateOk = kind === 'planned' || DATE_RE.test(date);
-  const canSave = value > 0 && !!category && dateOk;
+  const smsMetadataValid = !isSmsSuggestion || (!!smsMessageIdHash && /^[a-f\d]{64}$/i.test(smsMessageIdHash) && !!merchant.trim());
+  const canSave = value > 0 && !!category && dateOk && smsMetadataValid;
   const tone = typeStyle(type);
 
   const save = () => {
+    if (isSmsSuggestion && useSmsCapture.getState().suggestions.find((item) => item.id === smsSuggestionId)?.status !== 'pending') {
+      router.back();
+      return;
+    }
+    const existingCapture = isSmsSuggestion
+      ? useEntries.getState().entries.find((entry) => entry.smsCapture?.messageIdHash === smsMessageIdHash)
+      : undefined;
+    if (existingCapture && smsSuggestionId) {
+      useSmsCapture.getState().setSuggestionStatus(smsSuggestionId, 'added', existingCapture.id);
+      router.back();
+      return;
+    }
     const entryMonth = kind === 'actual' ? date.slice(0, 7) : editing?.month ?? month;
-    const data = { kind, type, amountPaise: toPaise(value), category, month: entryMonth || monthKey(new Date()), date: kind === 'actual' ? date : undefined, note: note.trim() || undefined };
-    if (editing) update(editing.id, data); else add(data);
-    router.back();
+    const messageHash = smsMessageIdHash && /^[a-f\d]{64}$/i.test(smsMessageIdHash) ? smsMessageIdHash : undefined;
+    const smsCapture: SmsCapture | undefined = isSmsSuggestion && messageHash && merchant.trim()
+      ? {
+          messageIdHash: messageHash,
+          merchant: merchant.trim().slice(0, 120),
+          ...(smsAccountTail && /^\d{2,6}$/.test(smsAccountTail) ? { accountTail: smsAccountTail } : {}),
+          ...(smsReference?.trim() ? { reference: smsReference.trim().slice(0, 64) } : {}),
+        }
+      : undefined;
+    const data: Omit<Entry, 'id'> = {
+      kind,
+      type,
+      amountPaise: toPaise(value),
+      category,
+      month: entryMonth || monthKey(new Date()),
+      date: kind === 'actual' ? date : undefined,
+      note: note.trim() || undefined,
+      ...(kind === 'actual' && smsCapture ? { smsCapture } : {}),
+    };
+    const saveEntry = (entryData: Omit<Entry, 'id'>) => {
+      if (editing) update(editing.id, entryData);
+      else add(entryData);
+      if (isSmsSuggestion) {
+        const created = useEntries.getState().entries.find((entry) => entry.smsCapture?.messageIdHash === messageHash);
+        useSmsCapture.getState().setSuggestionStatus(smsSuggestionId, 'added', created?.id);
+      }
+      router.back();
+    };
+
+    if (isSmsSuggestion && smsLoanId && kind === 'actual' && type === 'expense') {
+      const loansState = useLoans.getState();
+      const loan = loansState.loans.find((item) => item.id === smsLoanId);
+      if (loan) {
+        const paymentMonth = date.slice(0, 7);
+        const existingPayment = loansState.payments.find((payment) =>
+          payment.loanId === loan.id && payment.month === paymentMonth && payment.kind !== 'prepayment',
+        );
+        const saveAsEmi = () => {
+          const payment = loansState.markPayment({
+            loanId: loan.id,
+            month: paymentMonth,
+            amountPaise: data.amountPaise,
+            kind: 'actual',
+            date,
+            note: merchant.trim(),
+          });
+          const linkedData = { ...data, category: 'EMI', loanPaymentId: payment.id };
+          const linkedEntry = useEntries.getState().entries.find((entry) => entry.loanPaymentId === payment.id);
+          if (linkedEntry) update(linkedEntry.id, linkedData);
+          else add(linkedData);
+          const created = useEntries.getState().entries.find((entry) => entry.smsCapture?.messageIdHash === messageHash);
+          useSmsCapture.getState().setSuggestionStatus(smsSuggestionId, 'added', created?.id);
+          router.back();
+        };
+        if (existingPayment) {
+          Alert.alert(
+            'EMI payment already exists',
+            'This SMS matches a payment already recorded or planned for this loan. Replace it with the SMS amount and details?',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Update EMI', onPress: saveAsEmi },
+            ],
+          );
+          return;
+        }
+        saveAsEmi();
+        return;
+    }
+    }
+    saveEntry(data);
   };
 
   const del = () =>
@@ -70,10 +182,10 @@ export default function AddEntry() {
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 8 }} style={{ flexShrink: 1 }}>
           <AppText variant="heading" style={{ fontSize: 22 }}>{editing ? 'Edit entry' : 'Add entry'}</AppText>
 
-          <Segmented options={[{ value: 'actual', label: 'Actual' }, { value: 'planned', label: 'Planned' }]} value={kind} onChange={setKind} />
+          {!isSmsSuggestion ? <Segmented options={[{ value: 'actual', label: 'Actual' }, { value: 'planned', label: 'Planned' }]} value={kind} onChange={setKind} /> : null}
 
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            {TYPES.map((t) => (
+            {TYPES.filter((t) => !isSmsSuggestion || t.value !== 'saving').map((t) => (
               <Chip key={t.value} label={t.label} selected={type === t.value} tint={typeStyle(t.value).tint} tintText={typeStyle(t.value).text}
                 icon={<Feather name={typeStyle(t.value).icon} size={15} color={type === t.value ? typeStyle(t.value).text : colors.muted} />}
                 onPress={() => { setType(t.value); setCategory(''); }} />
@@ -135,6 +247,12 @@ export default function AddEntry() {
 
           {kind === 'actual' ? (
             <DateField value={date} onChange={setDate} accessibilityLabel="Choose entry date" invalid={!dateOk} />
+          ) : null}
+          {isSmsSuggestion ? (
+            <>
+              <AppText variant="label" color={colors.muted}>MERCHANT</AppText>
+              <TextInput accessibilityLabel="Merchant" value={merchant} onChangeText={setMerchant} placeholder="Merchant" placeholderTextColor={colors.muted} style={field} />
+            </>
           ) : null}
           <TextInput accessibilityLabel="Note" value={note} onChangeText={setNote} placeholder="Add a note" placeholderTextColor={colors.muted} style={field} />
 

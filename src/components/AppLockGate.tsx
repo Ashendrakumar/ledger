@@ -7,6 +7,8 @@ import { useAuth } from '@/store/auth';
 import { useSettings } from '@/store/settings';
 import { AppText } from './ui/AppText';
 import { Button } from './ui/Button';
+import { setWidgetPrivacyLocked } from '@/lib/widgetPrivacy';
+import { refreshLedgerWidgets } from '@/lib/widgetUpdates';
 
 /** Prompt for biometrics, falling back to the device passcode. */
 export async function authenticate(reason = 'Unlock Ledger'): Promise<boolean> {
@@ -31,6 +33,11 @@ export function AppLockGate() {
   const [hydrated, setHydrated] = useState(useSettings.persist.hasHydrated());
   const busy = useRef(false);
   const active = enabled && signedIn;
+  const updateWidgetPrivacy = useCallback((locked: boolean) => {
+    void setWidgetPrivacyLocked(locked)
+      .then(refreshLedgerWidgets)
+      .catch((error: unknown) => console.warn('Could not update widget privacy state.', error));
+  }, []);
   // The cover is derived rather than stored: once settings are known, the lock is
   // up whenever the lock is active, unless the user just unlocked it.
   const locked = hydrated && active && !unlocked;
@@ -48,15 +55,29 @@ export function AppLockGate() {
 
   useEffect(() => {
     if (!active) return;
-    const sub = AppState.addEventListener('change', (s) => { if (s === 'background') setUnlocked(false); });
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background') {
+        setUnlocked(false);
+        updateWidgetPrivacy(true);
+      }
+    });
     return () => sub.remove();
-  }, [active]);
+  }, [active, updateWidgetPrivacy]);
+
+  useEffect(() => {
+    updateWidgetPrivacy(enabled && (!signedIn || !unlocked));
+  }, [enabled, signedIn, unlocked, updateWidgetPrivacy]);
 
   const unlock = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
-    try { if (await authenticate()) setUnlocked(true); } finally { busy.current = false; }
-  }, []);
+    try {
+      if (await authenticate()) {
+        setUnlocked(true);
+        updateWidgetPrivacy(false);
+      }
+    } finally { busy.current = false; }
+  }, [updateWidgetPrivacy]);
 
   useEffect(() => { if (locked) unlock(); }, [locked, unlock]);
 

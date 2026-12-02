@@ -20,6 +20,7 @@ import { initBudgetAlertSync } from '@/lib/budgetAlerts';
 import { flushOnboarding } from '@/lib/onboardingQueue';
 import { startDataSync } from '@/lib/dataSync';
 import { isMockUserId } from '@/lib/appMode';
+import { startWidgetRefresh } from '@/lib/widgetUpdates';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -74,6 +75,7 @@ export default function RootLayout() {
   // EMI reminder scheduling + tap handling. No-ops in Expo Go / without permission.
   useEffect(() => initEmiReminderSync(), []);
   useEffect(() => initBudgetAlertSync(), []);
+  useEffect(() => startWidgetRefresh(), []);
 
   if (!ready) return null;
 
@@ -103,6 +105,7 @@ export default function RootLayout() {
             <Stack.Screen name="loan-payment" options={modalOpts} />
             <Stack.Screen name="loan/[id]" />
             <Stack.Screen name="settings" />
+            <Stack.Screen name="sms-capture" />
             <Stack.Screen name="goal-new" options={modalOpts} />
             <Stack.Screen name="add" options={modalOpts} />
             <Stack.Screen name="breakdown/[type]" options={modalOpts} />

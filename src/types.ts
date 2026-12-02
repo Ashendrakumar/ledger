@@ -1,6 +1,13 @@
 export type Kind = 'actual' | 'planned';
 export type EntryType = 'expense' | 'income' | 'saving';
 
+export interface SmsCapture {
+  messageIdHash: string;
+  merchant: string;
+  accountTail?: string;
+  reference?: string;
+}
+
 export interface Entry {
   id: string;
   kind: Kind;
@@ -15,6 +22,8 @@ export interface Entry {
   note?: string;
   /** Links an expense entry to the loan payment that created it (EMI/prepayment tracking). */
   loanPaymentId?: string;
+  /** Parsed SMS fields only; message content and sender IDs are never persisted. */
+  smsCapture?: SmsCapture;
 }
 
 export interface Goal {

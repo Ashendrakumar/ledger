@@ -29,6 +29,7 @@ import { useUi } from '@/store/ui';
 import { fullMonth, shiftMonth } from '@/lib/dates';
 import { inMonth } from '@/lib/selectors';
 import { useToast } from '@/components/ui/Toast';
+import { useSmsCapture } from '@/store/smsCapture';
 
 function Row({ label, right, onPress, first }: { label: string; right?: React.ReactNode; onPress?: () => void; first?: boolean }) {
   return (
@@ -164,6 +165,7 @@ export default function Settings() {
           useEntries.getState().clearAll();
           useGoals.setState({ goals: [] });
           useLoans.setState({ loans: [], payments: [] });
+          useSmsCapture.getState().clearAll();
           await signOut();
           router.replace('/(auth)');
           Alert.alert('Account deleted', 'Your account and synced financial records were deleted.');
@@ -215,6 +217,7 @@ export default function Settings() {
 
       <Group title="SECURITY AND ALERTS">
         <Row first label="App lock (Face ID or PIN)" right={<Toggle label="App lock" value={s.appLock} onValueChange={toggleLock} />} />
+        <Row label="SMS / UPI capture" onPress={() => router.push('/sms-capture')} />
         <Row label="Budget alerts" right={<Toggle label="Budget alerts" value={s.budgetAlerts} onValueChange={(v) => { toggleBudgetAlerts(v).catch(() => {}); }} />} />
         {budgetAlertsDenied ? <Row label="Allow Ledger notifications in system settings to get budget alerts." /> : null}
         <Row label="Bill reminders" right={<Toggle label="Bill reminders" value={s.billReminders} onValueChange={(v) => { toggleReminders(v).catch(() => {}); }} />} />
