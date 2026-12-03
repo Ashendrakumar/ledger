@@ -4,7 +4,7 @@ import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { SwipableRow } from "@/components/SwipableRow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, radius } from "@/theme";
+import { colors } from "@/theme";
 import { AppText } from "@/components/ui/AppText";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { typeStyle } from "@/components/EntryRow";
@@ -12,6 +12,7 @@ import { EntrySectionHeader } from "@/components/EntrySectionHeader";
 import { EntryListControls } from "@/components/EntryListControls";
 import { EntryCardRow } from "@/components/EntryCardRow";
 import { AccumulatedEntryRow } from "@/components/AccumulatedEntryRow";
+import { AccumulatedSummaryCard } from "@/components/AccumulatedSummaryCard";
 import { EntryListSummary } from "@/components/EntryListSummary";
 import { EmptyState } from "@/components/EmptyState";
 import { Money } from "@/components/ui/Money";
@@ -21,7 +22,7 @@ import { useLoans } from "@/store/loans";
 import { useUi } from "@/store/ui";
 import { buildSchedule } from "@/lib/emi";
 import { formatINR } from "@/lib/money";
-import { total } from "@/lib/selectors";
+import { matchesEntryFilter, total, type EntryFilter } from "@/lib/selectors";
 import { todayISO } from "@/lib/dates";
 import type { Entry, EntryType } from "@/types";
 
@@ -39,6 +40,7 @@ type Row =
       type: EntryType;
       title: string;
       total: number;
+      itemCount: number;
       collapsed: boolean;
       empty: boolean;
     }
@@ -47,12 +49,13 @@ type Row =
       key: string;
       title: string;
       total: number;
+      itemCount: number;
       collapsed: boolean;
       empty: boolean;
     }
   | { kind: "entry"; key: string; entry: Entry; last: boolean }
   | { kind: "emi"; key: string; item: EmiRowItem; last: boolean }
-  | { kind: "empty"; key: string };
+  | { kind: "empty"; key: string; entryType?: EntryType };
 
 export default function Activity() {
   const insets = useSafeAreaInsets();
@@ -62,13 +65,13 @@ export default function Activity() {
   const markPayment = useLoans((state) => state.markPayment);
   const month = useUi((state) => state.month);
   const setMonth = useUi((state) => state.setMonth);
-  const [filter, setFilter] = useState<EntryType | "all">("all");
+  const [filter, setFilter] = useState<EntryFilter>("all");
   const [q, setQ] = useState("");
   const [collapsed, setCollapsed] = useState<Record<EntryType | "emi", boolean>>({
-    income: false,
-    expense: false,
-    saving: false,
-    emi: false,
+    income: true,
+    expense: true,
+    saving: true,
+    emi: true,
   });
   const [accumulated, setAccumulated] = useState(false);
   const normalizedQuery = q.trim().toLowerCase();
@@ -124,7 +127,7 @@ export default function Activity() {
   const visibleEntries = useMemo(
     () =>
       actualEntries
-        .filter((entry) => filter === "all" || entry.type === filter)
+        .filter((entry) => matchesEntryFilter(entry, filter))
         .filter(matchesQuery),
     [actualEntries, filter, matchesQuery],
   );
@@ -157,12 +160,17 @@ export default function Activity() {
           (sum, entry) => sum + entry.amountPaise,
           0,
         ),
+        itemCount: sectionEntries.length,
         collapsed: isCollapsed,
         empty: sectionEntries.length === 0,
       });
       if (isCollapsed) continue;
       if (sectionEntries.length === 0) {
-        out.push({ kind: "empty", key: `empty-${section.type}` });
+        out.push({
+          kind: "empty",
+          key: `empty-${section.type}`,
+          entryType: section.type,
+        });
         continue;
       }
       sectionEntries.forEach((entry, index) => {
@@ -181,6 +189,7 @@ export default function Activity() {
       key: "section-emi",
       title: "Loan / EMI",
       total: emiRows.reduce((sum, { row }) => sum + row.emi, 0),
+      itemCount: emiRows.length,
       collapsed: emiSectionCollapsed,
       empty: emiRows.length === 0,
     });
@@ -210,7 +219,9 @@ export default function Activity() {
   const summaryLabel =
     filter === "all"
       ? "All"
-      : (SECTIONS.find((section) => section.type === filter)?.title ?? "All");
+      : filter === "other"
+        ? "Other"
+        : (SECTIONS.find((section) => section.type === filter)?.title ?? "All");
 
   const confirmDelete = (e: Entry) =>
     Alert.alert(
@@ -249,7 +260,7 @@ export default function Activity() {
             style={{ paddingTop: insets.top + 12, gap: 12, paddingBottom: 8 }}
           >
             <ScreenHeader
-              title="Actual"
+              title="Activity"
               back={accumulated}
               onBackPress={() => setAccumulated(false)}
               month={month}
@@ -257,97 +268,21 @@ export default function Activity() {
             />
 
             {accumulated ? (
-              <View
-                style={{
-                  backgroundColor: colors.ink,
-                  borderRadius: radius.hero,
-                  padding: 18,
-                  gap: 12,
-                }}
-              >
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  {SECTIONS.map((section) => {
-                    const style = typeStyle(section.type);
-                    return (
-                      <View key={section.type} style={{ flex: 1 }}>
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 5,
-                          }}
-                        >
-                          <Feather
-                            name={style.icon}
-                            size={13}
-                            color={style.fg}
-                          />
-                          <AppText
-                            variant="caption"
-                            color={colors.onInkMuted}
-                            style={{ fontSize: 12 }}
-                          >
-                            {section.title}
-                          </AppText>
-                        </View>
-                        <Money
-                          paise={actualTotals[section.type]}
-                          variant="subheading"
-                          color={colors.white}
-                          style={{ fontSize: 17 }}
-                        />
-                      </View>
-                    );
-                  })}
-                </View>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    borderTopWidth: 1,
-                    borderTopColor: "rgba(255,255,255,0.14)",
-                    paddingTop: 10,
-                  }}
-                >
-                  <AppText variant="caption" color={colors.onInkMuted}>
-                    EMI paid this month
-                  </AppText>
-                  <Money
-                    paise={actualEmiPaid}
-                    variant="subheading"
-                    color={colors.mint}
-                  />
-                </View>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    borderTopWidth: 1,
-                    borderTopColor: "rgba(255,255,255,0.14)",
-                    paddingTop: 10,
-                  }}
-                >
-                  <AppText variant="caption" color={colors.onInkMuted}>
-                    Actual left
-                  </AppText>
-                  <View
-                    style={{
-                      backgroundColor: "rgba(95,211,181,0.16)",
-                      borderRadius: 999,
-                      paddingHorizontal: 12,
-                      paddingVertical: 4,
-                    }}
-                  >
-                    <Money
-                      paise={actualLeft}
-                      variant="subheading"
-                      color={actualLeft < 0 ? "#FF9C8F" : colors.mint}
-                    />
-                  </View>
-                </View>
-              </View>
+              <AccumulatedSummaryCard
+                metrics={SECTIONS.map((section) => {
+                  const style = typeStyle(section.type);
+                  return {
+                    label: section.title,
+                    icon: style.icon,
+                    paise: actualTotals[section.type],
+                    color: style.fg,
+                  };
+                })}
+                secondaryLabel="EMI paid this month"
+                secondaryPaise={actualEmiPaid}
+                footerLabel="Left after activity"
+                footerPaise={actualLeft}
+              />
             ) : null}
             {!accumulated ? (
               <EntryListControls
@@ -398,6 +333,7 @@ export default function Activity() {
                   totalPaise={item.total}
                   tint={style.tint}
                   text={style.text}
+                  itemCount={item.itemCount}
                   collapsed={item.collapsed}
                   onToggle={() => toggleSection(item.type)}
                 />
@@ -428,6 +364,8 @@ export default function Activity() {
                   totalPaise={item.total}
                   tint={colors.expenseTint}
                   text={colors.expenseText}
+                  itemCount={item.itemCount}
+                  itemLabel="EMIs"
                   collapsed={item.collapsed}
                   onToggle={() => toggleSection("emi")}
                 />
@@ -450,6 +388,59 @@ export default function Activity() {
                   actionLabel="Add entry"
                   onAction={() => router.push("/add")}
                 />
+              );
+            }
+            if (item.entryType) {
+              const style = typeStyle(item.entryType);
+              const label = item.entryType === "saving" ? "savings" : item.entryType;
+              return (
+                <View
+                  style={{
+                    minHeight: 62,
+                    paddingHorizontal: 14,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    backgroundColor: colors.card,
+                    borderLeftWidth: 1,
+                    borderRightWidth: 1,
+                    borderTopWidth: 1,
+                    borderBottomWidth: 1,
+                    borderColor: colors.border,
+                    borderBottomLeftRadius: 20,
+                    borderBottomRightRadius: 20,
+                    marginBottom: 14,
+                  }}
+                >
+                  <AppText color={colors.muted} variant="caption">
+                    Nothing recorded yet.
+                  </AppText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${label} activity entry`}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/add",
+                        params: { kind: "actual", type: item.entryType },
+                      })
+                    }
+                    style={{
+                      minHeight: 36,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 5,
+                      paddingHorizontal: 11,
+                      borderRadius: 999,
+                      backgroundColor: style.tint,
+                    }}
+                  >
+                    <Feather name="plus" size={14} color={style.text} />
+                    <AppText variant="caption" color={style.text} style={{ fontSize: 12 }}>
+                      Add
+                    </AppText>
+                  </Pressable>
+                </View>
               );
             }
             return (

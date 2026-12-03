@@ -37,16 +37,16 @@ export default function Breakdown() {
           <Feather name={s.icon} size={20} color={s.fg} />
           <AppText variant="heading" style={{ fontSize: 22 }}>{TITLES[type]}</AppText>
         </View>
-        <AppText variant="caption" color={colors.muted}>{fullMonth(month)} · planned vs actual by category</AppText>
+        <AppText variant="caption" color={colors.muted}>{fullMonth(month)} · budget vs activity by category</AppText>
       </View>
 
       <View style={{ flexDirection: 'row', gap: 10, marginVertical: 12 }}>
         <View style={{ flex: 1, backgroundColor: colors.canvas, borderRadius: 16, padding: 12 }}>
-          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Planned</AppText>
+          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Budget</AppText>
           <Money paise={planned} variant="heading" />
         </View>
         <View style={{ flex: 1, backgroundColor: s.tint, borderRadius: 16, padding: 12 }}>
-          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Actual</AppText>
+          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Activity</AppText>
           <Money paise={actual} variant="heading" color={s.fg} />
         </View>
       </View>
@@ -58,7 +58,7 @@ export default function Breakdown() {
           const over = type !== 'income' && r.planned > 0 && r.actual > r.planned;
           const diff = r.planned - r.actual;
           const bar = over ? colors.danger : s.fg;
-          const status = over ? `▲ ${formatINR(-diff)} over budget` : r.planned === 0 ? 'Not planned' : diff === 0 ? 'On plan' : `${formatINR(Math.abs(diff))} ${diff > 0 ? (type === 'income' ? 'to go' : 'left') : 'ahead'}`;
+          const status = over ? `▲ ${formatINR(-diff)} over budget` : r.planned === 0 ? 'No budget' : diff === 0 ? 'On budget' : `${formatINR(Math.abs(diff))} ${diff > 0 ? (type === 'income' ? 'to go' : 'left') : 'ahead'}`;
           return (
             <View key={r.category} style={{ gap: 6, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -70,7 +70,7 @@ export default function Breakdown() {
               </View>
               <ProgressBar ratio={r.planned ? r.actual / r.planned : r.actual ? 1 : 0} color={bar} />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Planned {formatINR(r.planned)}</AppText>
+                <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Budget {formatINR(r.planned)}</AppText>
                 <AppText variant="caption" color={over ? colors.danger : colors.textSoft} style={{ fontSize: 12, fontFamily: 'PlusJakartaSans_700Bold' }}>{status}</AppText>
               </View>
             </View>

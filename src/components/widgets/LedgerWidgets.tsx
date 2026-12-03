@@ -33,7 +33,7 @@ function Amount({ text, large = false }: { text: string; large?: boolean }) {
 
 export function BalancePlanWidget({ balance, planned, spent }: { balance: string; planned: string; spent: string }) {
   return (
-    <WidgetShell label="Ledger balance and plan. Tap to add an entry.">
+    <WidgetShell label="Ledger balance and budget. Tap to add an entry.">
       <FlexWidget style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Caption text="LEDGER" />
         <TextWidget text="THIS MONTH" style={{ color: soft, fontSize: 10, fontWeight: '600', fontFamily: 'PlusJakartaSans_700Bold' }} />

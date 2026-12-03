@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { colors, font, hit } from '@/theme';
+import { colors, font } from '@/theme';
 import { Sheet } from '@/components/ui/Sheet';
 import { SheetActions } from '@/components/ui/SheetActions';
 import { AppText } from '@/components/ui/AppText';
@@ -12,8 +12,9 @@ import { DateField } from '@/components/ui/DateField';
 import { Segmented } from '@/components/ui/Segmented';
 import { typeStyle } from '@/components/EntryRow';
 import { useEntries } from '@/store/entries';
+import { useCategories } from '@/store/categories';
 import { useUi } from '@/store/ui';
-import { DEFAULT_CATEGORIES } from '@/lib/categories';
+import { getCategoryOptions } from '@/lib/categories';
 import { dateForMonth, monthKey } from '@/lib/dates';
 import { toPaise } from '@/lib/money';
 import { useSmsCapture } from '@/store/smsCapture';
@@ -66,15 +67,15 @@ export default function AddEntry() {
   const [type, setType] = useState<EntryType>(editing?.type ?? (smsType === 'income' ? 'income' : initialType === 'income' || initialType === 'saving' ? initialType : 'expense'));
   const [amount, setAmount] = useState(editing ? String(editing.amountPaise / 100) : smsAmountPaise ? String(Number(smsAmountPaise) / 100) : '');
   const [category, setCategory] = useState(editing?.category ?? smsCategory ?? '');
-  const [newCat, setNewCat] = useState('');
   const [date, setDate] = useState(editing?.date ?? smsDate ?? dateForMonth(month));
   const [note, setNote] = useState(editing?.note ?? '');
   const [merchant, setMerchant] = useState(smsMerchant ?? '');
 
-  const cats = useMemo(() => {
-    const used = entries.filter((e) => e.type === type).map((e) => e.category);
-    return [...new Set([...DEFAULT_CATEGORIES[type], ...used, ...(category ? [category] : [])])];
-  }, [entries, type, category]);
+  const { customCategories, hiddenCategories } = useCategories();
+  const cats = useMemo(
+    () => getCategoryOptions(type, entries, customCategories[type], hiddenCategories[type], category),
+    [entries, type, customCategories, hiddenCategories, category],
+  );
 
   const value = parseFloat(amount);
   const dateOk = kind === 'planned' || DATE_RE.test(date);
@@ -182,13 +183,13 @@ export default function AddEntry() {
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 8 }} style={{ flexShrink: 1 }}>
           <AppText variant="heading" style={{ fontSize: 22 }}>{editing ? 'Edit entry' : 'Add entry'}</AppText>
 
-          {!isSmsSuggestion ? <Segmented options={[{ value: 'actual', label: 'Actual' }, { value: 'planned', label: 'Planned' }]} value={kind} onChange={setKind} /> : null}
+          {!isSmsSuggestion ? <Segmented options={[{ value: 'actual', label: 'Activity' }, { value: 'planned', label: 'Budget' }]} value={kind} onChange={setKind} /> : null}
 
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {TYPES.filter((t) => !isSmsSuggestion || t.value !== 'saving').map((t) => (
               <Chip key={t.value} label={t.label} selected={type === t.value} tint={typeStyle(t.value).tint} tintText={typeStyle(t.value).text}
                 icon={<Feather name={typeStyle(t.value).icon} size={15} color={type === t.value ? typeStyle(t.value).text : colors.muted} />}
-                onPress={() => { setType(t.value); setCategory(''); }} />
+                  onPress={() => { setType(t.value); setCategory(''); }} />
             ))}
           </View>
 
@@ -216,34 +217,6 @@ export default function AddEntry() {
               <Chip key={c} label={c} selected={category === c} height={36} onPress={() => setCategory(c)} />
             ))}
           </ScrollView>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <TextInput
-              accessibilityLabel="New category"
-              value={newCat}
-              onChangeText={setNewCat}
-              placeholder="New category"
-              placeholderTextColor={colors.muted}
-              style={[field, { flex: 1 }]}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add category"
-              disabled={!newCat.trim()}
-              onPress={() => { setCategory(newCat.trim()); setNewCat(''); }}
-              style={({ pressed }) => ({
-                width: hit,
-                height: hit,
-                borderRadius: 16,
-                backgroundColor: colors.primary,
-                alignItems: 'center',
-                justifyContent: 'center',
-                opacity: !newCat.trim() ? 0.45 : pressed ? 0.82 : 1,
-                transform: [{ scale: pressed ? 0.96 : 1 }],
-              })}
-            >
-              <Feather name="plus" size={20} color={colors.white} />
-            </Pressable>
-          </View>
 
           {kind === 'actual' ? (
             <DateField value={date} onChange={setDate} accessibilityLabel="Choose entry date" invalid={!dateOk} />

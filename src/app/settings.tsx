@@ -30,6 +30,7 @@ import { fullMonth, shiftMonth } from '@/lib/dates';
 import { inMonth } from '@/lib/selectors';
 import { useToast } from '@/components/ui/Toast';
 import { useSmsCapture } from '@/store/smsCapture';
+import { useCategories } from '@/store/categories';
 
 function Row({ label, right, onPress, first }: { label: string; right?: React.ReactNode; onPress?: () => void; first?: boolean }) {
   return (
@@ -104,7 +105,7 @@ export default function Settings() {
   const copyPreviousPlan = () => {
     const previousMonth = shiftMonth(month, -1);
     if (inMonth(entries, month, 'planned').length > 0) {
-      Alert.alert('Add last month\'s plan?', `${fullMonth(previousMonth)} planned entries will be added to ${fullMonth(month)}.`, [
+      Alert.alert('Add last month\'s budget?', `${fullMonth(previousMonth)} budget entries will be added to ${fullMonth(month)}.`, [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Copy', onPress: () => copyPlanFromPrevious(month) },
       ]);
@@ -163,6 +164,7 @@ export default function Settings() {
           if (user?.id) await clearAccountDataCache(user.id);
           if (user?.id) await AsyncStorage.removeItem(`ledger.pending-onboarding.${user.id}`).catch(() => {});
           useEntries.getState().clearAll();
+          useCategories.getState().clear();
           useGoals.setState({ goals: [] });
           useLoans.setState({ loans: [], payments: [] });
           useSmsCapture.getState().clearAll();
@@ -192,6 +194,7 @@ export default function Settings() {
 
       <Group title="PREFERENCES">
         <Row first label="Currency" right={<AppText color={colors.muted} variant="caption">₹ INR</AppText>} />
+        <Row label="Categories" onPress={() => router.push('/categories')} />
         <Row label="Current month" onPress={() => setMonthMenu(true)} right={
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <AppText color={colors.muted} variant="caption">{fullMonth(month)}</AppText>
@@ -204,7 +207,7 @@ export default function Settings() {
 
       <Group title="PLANNING">
         <Row first label="Goals" onPress={() => router.push('/goals')} />
-        <Row label={`Copy plan from ${fullMonth(shiftMonth(month, -1))}`} onPress={copyPreviousPlan} />
+        <Row label={`Copy budget from ${fullMonth(shiftMonth(month, -1))}`} onPress={copyPreviousPlan} />
       </Group>
 
       <Group title="YOUR DATA">

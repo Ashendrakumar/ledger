@@ -8,7 +8,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://ledger-8ilr.onrender.com"
-      }
+      },
+      "channel": "development"
     },
     "preview": {
       "android": {
@@ -16,7 +17,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://ledger-8ilr.onrender.com"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
       "android": {
@@ -24,7 +26,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://ledger-8ilr.onrender.com"
-      }
+      },
+      "channel": "production"
     }
   }
 }

@@ -24,6 +24,9 @@
       "permissions": [
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT",
+        "android.permission.READ_SMS",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
         "android.permission.READ_SMS"
       ]
     },
@@ -134,6 +137,12 @@
         "projectId": "8caba142-7b25-4fd1-b444-d642664abd74"
       }
     },
-    "owner": "ifourashendra"
+    "owner": "ifourashendra",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/8caba142-7b25-4fd1-b444-d642664abd74"
+    }
   }
 }

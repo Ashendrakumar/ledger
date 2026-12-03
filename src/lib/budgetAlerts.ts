@@ -34,7 +34,7 @@ export async function syncBudgetAlerts(): Promise<void> {
         const hidden = useSettings.getState().hideAmounts;
         await Notifications.scheduleNotificationAsync({ content: {
           title: milestone === 1 ? `${category} budget reached` : `${category} budget almost used`,
-          body: hidden ? (milestone === 1 ? 'You reached this month’s planned amount.' : 'You’ve used 80% of this month’s planned amount.') : (milestone === 1 ? 'You’ve reached your planned amount for this month.' : 'You’ve used 80% of your planned amount this month.'),
+          body: hidden ? (milestone === 1 ? 'You reached this month’s budget.' : 'You’ve used 80% of this month’s budget.') : (milestone === 1 ? 'You’ve reached your budget for this month.' : 'You’ve used 80% of your budget this month.'),
           data: { type: 'budget', month, category },
         }, trigger: null });
         sent.add(id);

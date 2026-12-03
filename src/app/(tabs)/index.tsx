@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -12,6 +12,7 @@ import { EntryRow, typeStyle } from '@/components/EntryRow';
 import { PlanActualCard } from '@/components/PlanActualCard';
 import { EmptyState } from '@/components/EmptyState';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { Sheet } from '@/components/ui/Sheet';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
 import { useGoals } from '@/store/goals';
@@ -22,6 +23,7 @@ import { shiftMonth, shortMonth, labelMonth } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 
 export default function Home() {
+  const [balanceDetailsOpen, setBalanceDetailsOpen] = useState(false);
   const { width: screenWidth } = useWindowDimensions();
   const overviewCardWidth = (screenWidth - 32) * 0.9;
   const entries = useEntries((s) => s.entries);
@@ -40,6 +42,15 @@ export default function Home() {
     const expensePlanned = t('planned', 'expense');
     const savingsActual = t('actual', 'saving');
     const savingsPlanned = t('planned', 'saving');
+    const allTime = { income: 0, expense: 0, saving: 0 };
+    for (const entry of entries) {
+      if (entry.kind === 'actual' && !entry.loanPaymentId) {
+        allTime[entry.type] += entry.amountPaise;
+      }
+    }
+    const paidEmiAllTime = loanPayments
+      .filter((payment) => payment.kind === 'actual' || payment.kind === 'prepayment')
+      .reduce((sum, payment) => sum + payment.amountPaise, 0);
     const variancePct = (actual: number, planned: number) => planned > 0 ? Math.round(((actual - planned) / planned) * 100) : null;
     const recent = entries.filter((e) => e.kind === 'actual' && e.month === month).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 6);
     const paidEmiInMonth = (m: string) => loanPayments.filter((p) => p.month === m && (p.kind === 'actual' || p.kind === 'prepayment')).reduce((a, p) => a + p.amountPaise, 0);
@@ -54,6 +65,17 @@ export default function Home() {
       incomeSharePct: { income: incomeSharePct(actualIncome), expense: incomeSharePct(t('actual', 'expense')), savings: incomeSharePct(t('actual', 'saving')) },
       plannedOut: t('planned', 'expense') + t('planned', 'saving'),
       actualOut: t('actual', 'expense') + t('actual', 'saving') + paidEmi,
+      balanceBreakdown: {
+        income: allTime.income,
+        expense: allTime.expense,
+        savings: allTime.saving,
+        paidEmi: paidEmiAllTime,
+        monthIncome: actualIncome,
+        monthExpense: expenseActual,
+        monthSavings: savingsActual,
+        monthPaidEmi: paidEmi,
+        monthNet: actualIncome - expenseActual - savingsActual - paidEmi,
+      },
       expenseVariance: { amount: expenseActual - expensePlanned, pct: variancePct(expenseActual, expensePlanned) },
       savingsVariance: { amount: savingsActual - savingsPlanned, pct: variancePct(savingsActual, savingsPlanned) },
       change: (t('actual', 'income') - t('actual', 'expense') - t('actual', 'saving') - paidEmi) - (total(entries, previousMonth, 'actual', 'income') - total(entries, previousMonth, 'actual', 'expense') - total(entries, previousMonth, 'actual', 'saving') - paidEmiPrev),
@@ -91,9 +113,21 @@ export default function Home() {
   const open = (type: string) => router.push({ pathname: '/breakdown/[type]', params: { type } });
 
   const header = <ScreenHeader title={greeting} month={month} onMonthChange={setMonth} overdueCount={overdue} />;
+  const allTimeBalanceRows = [
+    { label: 'Income', paise: d.balanceBreakdown.income, color: colors.income },
+    { label: 'Expenses', paise: -d.balanceBreakdown.expense, color: colors.expense },
+    { label: 'Savings', paise: -d.balanceBreakdown.savings, color: colors.savings },
+    { label: 'Paid EMIs & prepayments', paise: -d.balanceBreakdown.paidEmi, color: colors.expense },
+  ];
+  const selectedMonthRows = [
+    { label: 'Income', paise: d.balanceBreakdown.monthIncome, color: colors.income },
+    { label: 'Expenses', paise: -d.balanceBreakdown.monthExpense, color: colors.expense },
+    { label: 'Savings', paise: -d.balanceBreakdown.monthSavings, color: colors.savings },
+    { label: 'Paid EMIs & prepayments', paise: -d.balanceBreakdown.monthPaidEmi, color: colors.expense },
+  ];
 
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <Screen header={header}>
       <ScrollView
         horizontal
@@ -101,16 +135,35 @@ export default function Home() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 12, paddingRight: 2 }}
       >
-        <View style={{ width: overviewCardWidth, backgroundColor: colors.ink, borderRadius: radius.hero, padding: 14, gap: 7 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <AppText variant="caption" color={colors.onInkMuted}>Total balance</AppText>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: d.change >= 0 ? 'rgba(95,211,181,0.16)' : 'rgba(255,156,143,0.14)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
-              <Feather name={d.change >= 0 ? 'trending-up' : 'trending-down'} size={12} color={d.change >= 0 ? colors.mint : '#FF9C8F'} />
-              <Money paise={d.change} sign variant="caption" color={d.change >= 0 ? colors.mint : '#FF9C8F'} style={{ fontFamily: 'PlusJakartaSans_700Bold' }} />
-              <AppText variant="caption" color={d.change >= 0 ? colors.mint : '#FF9C8F'} style={{ fontSize: 11 }}>this month</AppText>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Total balance details"
+          accessibilityHint="Opens the balance breakdown"
+          onPress={() => setBalanceDetailsOpen(true)}
+          style={{
+            width: overviewCardWidth,
+            backgroundColor: colors.ink,
+            borderRadius: radius.hero,
+            padding: 14,
+            gap: 7,
+          }}
+        >
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Feather name="pie-chart" size={14} color={colors.mint} />
+              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>Total balance</AppText>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: d.change >= 0 ? 'rgba(95,211,181,0.16)' : 'rgba(255,156,143,0.14)', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 4 }}>
+              <Feather name={d.change >= 0 ? 'trending-up' : 'trending-down'} size={11} color={d.change >= 0 ? colors.mint : '#FF9C8F'} />
+              <Money paise={d.change} sign variant="caption" color={d.change >= 0 ? colors.mint : '#FF9C8F'} style={{ fontFamily: 'PlusJakartaSans_700Bold', fontSize: 10 }} />
+              <AppText variant="caption" color={d.change >= 0 ? colors.mint : '#FF9C8F'} style={{ fontSize: 9 }}>vs last mo.</AppText>
             </View>
           </View>
-          <Money paise={d.bal} variant="display" color={colors.white} />
+
+          <View>
+            <Money paise={d.bal} variant="display" color={colors.white} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} />
+          </View>
+
           <View style={{ marginTop: 2 }}>
             <Sparkline values={d.trend} width={overviewCardWidth - 28} height={32} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2, marginTop: 4 }}>
@@ -119,23 +172,24 @@ export default function Home() {
               ))}
             </View>
           </View>
+
           <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.14)', paddingTop: 7, gap: 6 }}>
-            <View style={{ gap: 3 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>Expenses vs plan</AppText>
-                <AppText variant="caption" color={d.expenseVariance.amount <= 0 ? colors.mint : '#FF9C8F'} style={{ fontSize: 11, fontFamily: 'PlusJakartaSans_700Bold' }}>
-                  {formatINR(d.expenseVariance.amount, { sign: true })} · {d.expenseVariance.pct === null ? '—' : `${d.expenseVariance.pct > 0 ? '+' : ''}${d.expenseVariance.pct}%`}
-                </AppText>
-              </View>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>Savings vs plan</AppText>
-                <AppText variant="caption" color={d.savingsVariance.amount >= 0 ? colors.mint : '#FF9C8F'} style={{ fontSize: 11, fontFamily: 'PlusJakartaSans_700Bold' }}>
-                  {formatINR(d.savingsVariance.amount, { sign: true })} · {d.savingsVariance.pct === null ? '—' : `${d.savingsVariance.pct > 0 ? '+' : ''}${d.savingsVariance.pct}%`}
-                </AppText>
-              </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>Expenses vs budget</AppText>
+              <AppText variant="caption" color={d.expenseVariance.amount <= 0 ? colors.mint : '#FF9C8F'} style={{ fontSize: 11, fontFamily: 'PlusJakartaSans_700Bold' }} numberOfLines={1}>
+                <Money paise={d.expenseVariance.amount} sign variant="caption" color={d.expenseVariance.amount <= 0 ? colors.mint : '#FF9C8F'} style={{ fontSize: 11 }} />
+                {' · '}{d.expenseVariance.pct === null ? '—' : `${d.expenseVariance.pct > 0 ? '+' : ''}${d.expenseVariance.pct}%`}
+              </AppText>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>Savings vs budget</AppText>
+              <AppText variant="caption" color={d.savingsVariance.amount >= 0 ? colors.mint : '#FF9C8F'} style={{ fontSize: 11, fontFamily: 'PlusJakartaSans_700Bold' }} numberOfLines={1}>
+                <Money paise={d.savingsVariance.amount} sign variant="caption" color={d.savingsVariance.amount >= 0 ? colors.mint : '#FF9C8F'} style={{ fontSize: 11 }} />
+                {' · '}{d.savingsVariance.pct === null ? '—' : `${d.savingsVariance.pct > 0 ? '+' : ''}${d.savingsVariance.pct}%`}
+              </AppText>
             </View>
           </View>
-        </View>
+        </Pressable>
 
         <PlanActualCard label="Income" icon={typeStyle('income').icon} actual={d.inc[0]} planned={d.inc[1]} tint={colors.incomeTint} fg={colors.income} text={colors.income} trend={d.incomeTrend} trendMonths={trendMonths} change={d.incomeChange} increaseIsGood incomeSharePct={d.incomeSharePct.income} onPress={() => open('income')} style={{ width: overviewCardWidth }} />
         <PlanActualCard label="Expenses" icon={typeStyle('expense').icon} actual={d.exp[0]} planned={d.exp[1]} tint={colors.expenseTint} fg={colors.expense} text={colors.expenseText} trend={d.expenseTrend} trendMonths={trendMonths} change={d.expenseChange} increaseIsGood={false} incomeSharePct={d.incomeSharePct.expense} onPress={() => open('expense')} style={{ width: overviewCardWidth }} />
@@ -222,6 +276,115 @@ export default function Home() {
       </Card>
       )}
       </Screen>
-    </>
+      {balanceDetailsOpen ? (
+        <Sheet
+          overlay
+          maxHeight="88%"
+          onDismiss={() => setBalanceDetailsOpen(false)}
+          style={{ gap: 12 }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ width: 40, height: 40, borderRadius: 14, backgroundColor: colors.incomeTint, alignItems: 'center', justifyContent: 'center' }}>
+              <Feather name="pie-chart" size={18} color={colors.income} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="heading" style={{ fontSize: 20 }}>Total balance</AppText>
+              <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>All recorded months</AppText>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close total balance details"
+              onPress={() => setBalanceDetailsOpen(false)}
+              style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Feather name="x" size={18} color={colors.muted} />
+            </Pressable>
+          </View>
+
+          <View style={{ backgroundColor: colors.ink, borderRadius: radius.card, padding: 16, gap: 4 }}>
+            <AppText variant="label" color={colors.onInkMuted} style={{ fontSize: 10 }}>AVAILABLE BALANCE</AppText>
+            <Money paise={d.bal} variant="display" color={colors.white} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} />
+            <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>
+              Income − expenses − savings − paid loan payments
+            </AppText>
+          </View>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            style={{ flexShrink: 1 }}
+            contentContainerStyle={{ gap: 14, paddingBottom: 8 }}
+          >
+            <View style={{ gap: 7 }}>
+              <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>ALL-TIME BREAKDOWN</AppText>
+              <View style={{ backgroundColor: colors.canvas, borderRadius: radius.card, paddingHorizontal: 14 }}>
+                {allTimeBalanceRows.map((row, index) => (
+                  <View
+                    key={row.label}
+                    style={{
+                      minHeight: 46,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      borderTopWidth: index ? 1 : 0,
+                      borderTopColor: colors.border,
+                    }}
+                  >
+                    <AppText variant="caption" color={colors.textSoft} style={{ flex: 1, fontSize: 12 }}>
+                      {row.label}
+                    </AppText>
+                    <Money paise={row.paise} sign variant="subheading" color={row.color} />
+                  </View>
+                ))}
+                <View style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+                  <AppText variant="subheading">Total balance</AppText>
+                  <Money paise={d.bal} variant="subheading" />
+                </View>
+              </View>
+            </View>
+
+            <View style={{ gap: 7 }}>
+              <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>
+                {labelMonth(month).toUpperCase()} ACTIVITY
+              </AppText>
+              <View style={{ backgroundColor: colors.canvas, borderRadius: radius.card, paddingHorizontal: 14 }}>
+                {selectedMonthRows.map((row, index) => (
+                  <View
+                    key={row.label}
+                    style={{
+                      minHeight: 46,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      borderTopWidth: index ? 1 : 0,
+                      borderTopColor: colors.border,
+                    }}
+                  >
+                    <AppText variant="caption" color={colors.textSoft} style={{ flex: 1, fontSize: 12 }}>
+                      {row.label}
+                    </AppText>
+                    <Money paise={row.paise} sign variant="subheading" color={row.color} />
+                  </View>
+                ))}
+                <View style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+                  <AppText variant="subheading">Net activity</AppText>
+                  <Money
+                    paise={d.balanceBreakdown.monthNet}
+                    sign
+                    variant="subheading"
+                    color={d.balanceBreakdown.monthNet < 0 ? colors.danger : colors.income}
+                  />
+                </View>
+              </View>
+            </View>
+
+            <AppText variant="caption" color={colors.muted} style={{ fontSize: 11, lineHeight: 17 }}>
+              Budget entries are excluded. Loan-linked expenses are omitted because paid EMIs and prepayments are counted separately.
+            </AppText>
+          </ScrollView>
+        </Sheet>
+      ) : null}
+    </View>
   );
 }

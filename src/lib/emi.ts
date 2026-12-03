@@ -140,6 +140,11 @@ export interface LoanOverview {
   schedule: LoanScheduleRow[];
   outstanding: number;
   repaid: number;
+  /** Contractual principal represented by installments with an actual paid status. */
+  paidPrincipal: number;
+  paidInstallmentCount: number;
+  /** Scheduled installments not yet paid, excluding rows closed by early payoff. */
+  pendingInstallmentCount: number;
   ratio: number;
   /** Remaining interest across all unsettled, unclosed rows. */
   remainingInterest: number;
@@ -164,7 +169,12 @@ export function getLoanOverview(loan: LoanLike, payments: LoanPayment[], today: 
     else break;
   }
   const repaid = Math.max(0, loan.principalPaise - outstanding);
-  const ratio = loan.principalPaise > 0 ? clamp(repaid / loan.principalPaise, 0, 1) : 0;
+  const paidRows = schedule.filter((r) => r.status === 'paid');
+  const paidPrincipal = Math.min(
+    loan.principalPaise,
+    paidRows.reduce((total, row) => total + row.principal, 0),
+  );
+  const paidRatio = loan.principalPaise > 0 ? clamp(paidPrincipal / loan.principalPaise, 0, 1) : 0;
   const todayDay = today.getDate();
   const dueDay = dueDayOf(loan);
   const remainingInterest = schedule.reduce((a, r) => (r.paid || r.closed ? a : a + r.interest), 0);
@@ -177,7 +187,10 @@ export function getLoanOverview(loan: LoanLike, payments: LoanPayment[], today: 
     schedule,
     outstanding,
     repaid,
-    ratio,
+    paidPrincipal,
+    paidInstallmentCount: paidRows.length,
+    pendingInstallmentCount: schedule.filter((r) => r.status !== 'paid' && r.status !== 'closed').length,
+    ratio: paidRatio,
     remainingInterest,
     rowFor: (month: string) => schedule.find((r) => r.month === month),
     nextDue,

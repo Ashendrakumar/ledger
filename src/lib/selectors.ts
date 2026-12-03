@@ -1,5 +1,14 @@
 import type { Entry, EntryType, Kind, LoanPayment } from '@/types';
 import { shiftMonth } from './dates';
+import { categoryKey } from './categories';
+
+export type EntryFilter = EntryType | 'all' | 'other';
+
+export function matchesEntryFilter(entry: Pick<Entry, 'type' | 'category'>, filter: EntryFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'other') return categoryKey(entry.category) === 'other';
+  return entry.type === filter;
+}
 
 // Loan/EMI payments are tracked in the loans module; linked expense entries should not affect expense totals.
 const isLoanLinkedExpense = (x: Entry) => !!x.loanPaymentId;

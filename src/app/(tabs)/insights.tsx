@@ -112,13 +112,13 @@ export default function Insights() {
           icon="target"
           iconColor={d.spent > d.plannedExpense && d.plannedExpense > 0 ? colors.expense : colors.income}
           tint={d.spent > d.plannedExpense && d.plannedExpense > 0 ? colors.expenseTint : colors.incomeTint}
-          title="Expense plan"
+          title="Expense budget"
           detail={
             d.plannedExpense > 0
               ? d.spent > d.plannedExpense
                 ? `${formatINR(d.spent - d.plannedExpense)} over plan.`
                 : `${formatINR(d.plannedExpense - d.spent)} left of ${formatINR(d.plannedExpense)}.`
-              : 'No expense plan set for this month.'
+              : 'No expense budget set for this month.'
           }
         />
         <QuickInsightRow
@@ -196,7 +196,7 @@ export default function Insights() {
           <View style={{ flex: 1.4, backgroundColor: colors.expenseTint, borderRadius: 20, padding: 14, flexDirection: 'row', gap: 10 }}>
             <Feather name="alert-triangle" size={20} color={colors.danger} style={{ marginTop: 2 }} />
             <View style={{ flex: 1 }}>
-              <AppText variant="subheading" color={colors.expenseText} style={{ fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 13 }}>{d.over.category} over plan</AppText>
+              <AppText variant="subheading" color={colors.expenseText} style={{ fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 13 }}>{d.over.category} over budget</AppText>
               <AppText variant="caption" color={colors.textSoft} style={{ fontSize: 12 }}>{formatINR(d.over.actual - d.over.planned)} above this month’s budget.</AppText>
             </View>
           </View>

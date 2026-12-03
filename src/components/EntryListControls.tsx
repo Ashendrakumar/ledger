@@ -1,22 +1,23 @@
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { colors, font } from '@/theme';
 import { Chip } from '@/components/ui/Chip';
 import { typeStyle } from '@/components/EntryRow';
-import type { EntryType } from '@/types';
+import type { EntryFilter } from '@/lib/selectors';
 
-const FILTERS: { value: EntryType | 'all'; label: string }[] = [
+const FILTERS: { value: EntryFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'expense', label: 'Expenses' },
   { value: 'income', label: 'Income' },
   { value: 'saving', label: 'Savings' },
+  { value: 'other', label: 'Other' },
 ];
 
 interface Props {
   query: string;
   onQueryChange: (query: string) => void;
-  filter: EntryType | 'all';
-  onFilterChange: (filter: EntryType | 'all') => void;
+  filter: EntryFilter;
+  onFilterChange: (filter: EntryFilter) => void;
   accumulated: boolean;
   onToggleAccumulated: () => void;
 }
@@ -52,10 +53,14 @@ export function EntryListControls({
           <Feather name={accumulated ? 'list' : 'bar-chart-2'} size={19} color={colors.primary} />
         </Pressable>
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingRight: 2 }}
+      >
         {FILTERS.map((item) => {
-          const meta = item.value === 'all'
-            ? { icon: 'layers' as const, tint: colors.ink, text: colors.white }
+          const meta = item.value === 'all' || item.value === 'other'
+            ? { icon: item.value === 'all' ? 'layers' as const : 'tag' as const, tint: colors.ink, text: colors.white }
             : typeStyle(item.value);
           const selected = filter === item.value;
           return (
@@ -71,7 +76,7 @@ export function EntryListControls({
             />
           );
         })}
-      </View>
+      </ScrollView>
     </>
   );
 }

@@ -3,7 +3,7 @@ import { Alert, Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { SwipableRow } from '@/components/SwipableRow';
-import { colors, radius } from '@/theme';
+import { colors } from '@/theme';
 import { Screen } from '@/components/Screen';
 import { AppText } from '@/components/ui/AppText';
 import { Card } from '@/components/ui/Card';
@@ -13,6 +13,7 @@ import { EntrySectionHeader } from '@/components/EntrySectionHeader';
 import { EntryListControls } from '@/components/EntryListControls';
 import { EntryCardRow } from '@/components/EntryCardRow';
 import { AccumulatedEntryRow } from '@/components/AccumulatedEntryRow';
+import { AccumulatedSummaryCard } from '@/components/AccumulatedSummaryCard';
 import { EntryListSummary } from '@/components/EntryListSummary';
 import { EmptyState } from '@/components/EmptyState';
 import { typeStyle } from '@/components/EntryRow';
@@ -20,7 +21,7 @@ import { SwipeActions } from '@/components/ui/SwipeActions';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
 import { useUi } from '@/store/ui';
-import { total, inMonth } from '@/lib/selectors';
+import { total, inMonth, matchesEntryFilter, type EntryFilter } from '@/lib/selectors';
 import { fullMonth, shiftMonth } from '@/lib/dates';
 import { buildSchedule } from '@/lib/emi';
 import { formatINR } from '@/lib/money';
@@ -30,13 +31,18 @@ const GROUPS: { type: EntryType; title: string }[] = [
   { type: 'income', title: 'Income' }, { type: 'expense', title: 'Expenses' }, { type: 'saving', title: 'Savings' },
 ];
 
-export default function Plan() {
+export default function Budget() {
   const { entries, remove, copyPlanFromPrevious } = useEntries();
   const { loans, payments } = useLoans();
   const month = useUi((state) => state.month);
   const setMonth = useUi((state) => state.setMonth);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const [filter, setFilter] = useState<EntryType | 'all'>('all');
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({
+    income: true,
+    expense: true,
+    saving: true,
+    emi: true,
+  });
+  const [filter, setFilter] = useState<EntryFilter>('all');
   const [query, setQuery] = useState('');
   const [accumulated, setAccumulated] = useState(false);
   const toggle = (key: string) => setCollapsed((s) => ({ ...s, [key]: !s[key] }));
@@ -48,7 +54,7 @@ export default function Plan() {
   const filteredPlanned = useMemo(
     () =>
       planned
-        .filter((entry) => filter === 'all' || entry.type === filter)
+        .filter((entry) => matchesEntryFilter(entry, filter))
         .filter((entry) => {
           if (!normalizedQuery) return true;
           if (`${entry.category} ${entry.note ?? ''}`.toLowerCase().includes(normalizedQuery)) return true;
@@ -58,7 +64,7 @@ export default function Plan() {
     [planned, filter, normalizedQuery, amountSearch, amountQuery],
   );
   const summaryTotal = filteredPlanned.reduce((sum, entry) => sum + entry.amountPaise, 0);
-  const summaryLabel = filter === 'all' ? 'All' : GROUPS.find((group) => group.type === filter)?.title ?? 'All';
+  const summaryLabel = filter === 'all' ? 'All' : filter === 'other' ? 'Other' : GROUPS.find((group) => group.type === filter)?.title ?? 'All';
   const t = (type: EntryType) => total(entries, month, 'planned', type);
 
   const emiRows = useMemo(
@@ -93,34 +99,21 @@ export default function Plan() {
   };
   return (
     <>
-      <Screen header={<ScreenHeader title="Plan" back={accumulated} onBackPress={() => setAccumulated(false)} month={month} onMonthChange={setMonth} />} contentContainerStyle={{ gap: 12 }}>
+      <Screen header={<ScreenHeader title="Budget" back={accumulated} onBackPress={() => setAccumulated(false)} month={month} onMonthChange={setMonth} />} contentContainerStyle={{ gap: 12 }}>
 
-      {accumulated ? <View style={{ backgroundColor: colors.ink, borderRadius: radius.hero, padding: 18, gap: 12 }}>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {GROUPS.map((g) => (
-            <View key={g.type} style={{ flex: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            <Feather name={typeStyle(g.type).icon} size={13} color={typeStyle(g.type).fg} />
-            <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 12 }}>{g.title}</AppText>
-          </View>
-              <Money paise={t(g.type)} variant="subheading" color={colors.white} style={{ fontSize: 17 }} />
-            </View>
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.14)', paddingTop: 10 }}>
-          <AppText variant="caption" color={colors.onInkMuted}>EMI left to pay this month</AppText>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Money paise={emiLeft} variant="subheading" color={colors.mint} />
-            {emiTotal > 0 ? <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>of {formatINR(emiTotal)} due</AppText> : null}
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.14)', paddingTop: 10 }}>
-          <AppText variant="caption" color={colors.onInkMuted}>Left to allocate</AppText>
-          <View style={{ backgroundColor: 'rgba(95,211,181,0.16)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
-            <Money paise={left} variant="subheading" color={left < 0 ? '#FF9C8F' : colors.mint} />
-          </View>
-        </View>
-      </View> : null}
+      {accumulated ? (
+        <AccumulatedSummaryCard
+          metrics={GROUPS.map((group) => {
+            const style = typeStyle(group.type);
+            return { label: group.title, icon: style.icon, paise: t(group.type), color: style.fg };
+          })}
+          secondaryLabel="EMI left to pay this month"
+          secondaryPaise={emiLeft}
+          secondaryHint={emiTotal > 0 ? `of ${formatINR(emiTotal)} due` : undefined}
+          footerLabel="Left to allocate"
+          footerPaise={left}
+        />
+      ) : null}
 
       {!accumulated ? (
         <EntryListControls
@@ -141,8 +134,21 @@ export default function Plan() {
           const closed = !!collapsed[g.type];
           return (
             <Card key={g.type} style={{ padding: 0, overflow: 'hidden' }}>
-              <EntrySectionHeader title={g.title} icon={s.icon} totalPaise={t(g.type)} tint={s.tint} text={s.text} collapsed={closed} onToggle={() => toggle(g.type)} />
-              {closed ? null : rows.length === 0 ? <View style={{ padding: 16 }}><AppText color={colors.muted} variant="caption">Nothing planned.</AppText></View> : rows.map((entry) => (
+              <EntrySectionHeader title={g.title} icon={s.icon} totalPaise={t(g.type)} tint={s.tint} text={s.text} itemCount={rows.length} collapsed={closed} onToggle={() => toggle(g.type)} />
+              {closed ? null : rows.length === 0 ? (
+                <View style={{ minHeight: 62, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <AppText color={colors.muted} variant="caption">Nothing budgeted.</AppText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${g.type === 'expense' ? 'expense' : g.type === 'saving' ? 'savings' : 'income'} budget entry`}
+                    onPress={() => router.push({ pathname: '/add', params: { kind: 'planned', type: g.type } })}
+                    style={{ minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: 999, backgroundColor: s.tint }}
+                  >
+                    <Feather name="plus" size={14} color={s.text} />
+                    <AppText variant="caption" color={s.text} style={{ fontSize: 12 }}>Add</AppText>
+                  </Pressable>
+                </View>
+              ) : rows.map((entry) => (
                 <SwipableRow
                   key={entry.id}
                   renderRightActions={() => actions(entry)}
@@ -158,7 +164,7 @@ export default function Plan() {
 
         {/* EMI / loans scheduled for the selected month */}
         <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <EntrySectionHeader title="EMI / Loans" icon="credit-card" totalPaise={emiTotal} tint={colors.expenseTint} text={colors.expenseText} collapsed={!!collapsed.emi} onToggle={() => toggle('emi')} />
+        <EntrySectionHeader title="EMI / Loans" icon="credit-card" totalPaise={emiTotal} tint={colors.expenseTint} text={colors.expenseText} itemCount={emiRows.length} itemLabel="EMIs" collapsed={!!collapsed.emi} onToggle={() => toggle('emi')} />
         {collapsed.emi ? null : emiRows.length === 0 ? (
           <View style={{ padding: 16, gap: 8 }}>
             <AppText color={colors.muted} variant="caption">{loans.length === 0 ? 'No loans yet. Add one to see its EMI here.' : 'No EMI scheduled for this month.'}</AppText>
@@ -205,9 +211,9 @@ export default function Plan() {
         <View style={{ marginTop: -4 }}>
           {filteredPlanned.length === 0 ? (
             <EmptyState
-              title={planned.length === 0 ? 'Nothing planned yet' : 'No matching entries'}
-              description={planned.length === 0 ? 'Add your first planned entry to start planning this month.' : 'Try changing your search or filter, or add a planned entry.'}
-              actionLabel="Add planned entry"
+              title={planned.length === 0 ? 'Nothing budgeted yet' : 'No matching entries'}
+              description={planned.length === 0 ? 'Add your first budget entry to start budgeting this month.' : 'Try changing your search or filter, or add a budget entry.'}
+              actionLabel="Add budget entry"
               onAction={() => router.push({ pathname: '/add', params: { kind: 'planned' } })}
             />
           ) : (
@@ -231,7 +237,7 @@ export default function Plan() {
               style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 }}
             >
               <AppText variant="caption" color={colors.primary}>
-                Copy plan from {fullMonth(shiftMonth(month, -1))}
+                Copy budget from {fullMonth(shiftMonth(month, -1))}
               </AppText>
             </Pressable>
           ) : null}

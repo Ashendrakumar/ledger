@@ -55,7 +55,7 @@ export default function LoanDetail() {
   const next = ov.nextDue;
   const targetMonth = next?.month;
   const loanPayments = payments.filter((p) => p.loanId === loan.id);
-  const interestPaid = rows.filter((r) => r.paid || r.closed).reduce((a, r) => a + r.interest, 0);
+  const interestPaid = rows.filter((r) => r.status === 'paid').reduce((a, r) => a + r.interest, 0);
   const payoffMonth = ov.closedIn ?? rows[rows.length - 1]?.month;
 
 
@@ -98,7 +98,9 @@ export default function LoanDetail() {
         </View>
         <ProgressBar ratio={ov.ratio} color={colors.mint} track="rgba(255,255,255,0.15)" height={6} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.14)', paddingTop: 10 }}>
-          <AppText variant="caption" color={colors.onInkMuted}>{formatINR(ov.repaid)} paid of {formatINR(loan.principalPaise)}</AppText>
+          <AppText variant="caption" color={colors.onInkMuted}>
+            {ov.paidInstallmentCount} cleared · {ov.pendingInstallmentCount} pending
+          </AppText>
           <AppText variant="caption" color={colors.mint}>{Math.round(ov.ratio * 100)}%</AppText>
         </View>
       </View>
@@ -106,7 +108,7 @@ export default function LoanDetail() {
       {/* Stats summary */}
       <Card style={{ padding: 12, gap: 12 }}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <StatTile label="PRINCIPAL PAID" value={formatINR(ov.repaid)} color={colors.savingsText} />
+          <StatTile label="PRINCIPAL PAID" value={formatINR(ov.paidPrincipal)} color={colors.savingsText} />
           <StatTile label="INTEREST PAID" value={formatINR(interestPaid)} color={colors.expenseText} />
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>

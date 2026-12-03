@@ -14,7 +14,6 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 import { useLoans } from '@/store/loans';
 import { useEntries } from '@/store/entries';
 import { getLoanOverview, aggregateLoans, dueDayOf } from '@/lib/emi';
-import { formatINR } from '@/lib/money';
 import { shortMonth, labelMonth } from '@/lib/dates';
 import { SwipeActions } from '@/components/ui/SwipeActions';
 
@@ -36,9 +35,19 @@ export default function Loans() {
     () =>
       loans.map((l) => {
         const ov = getLoanOverview(l, payments);
-        const repaid = Math.max(0, l.principalPaise - ov.outstanding);
         const payoffMonth = ov.schedule.length ? ov.schedule[ov.schedule.length - 1].month : undefined;
-        return { loan: l, outstanding: ov.outstanding, repaid, ratio: ov.ratio, nextDue: ov.nextDue, overdueCount: ov.overdueCount, closedIn: ov.closedIn, payoffMonth };
+        return {
+          loan: l,
+          outstanding: ov.outstanding,
+          repaid: ov.paidPrincipal,
+          ratio: ov.ratio,
+          paidInstallments: ov.paidInstallmentCount,
+          pendingInstallments: ov.pendingInstallmentCount,
+          nextDue: ov.nextDue,
+          overdueCount: ov.overdueCount,
+          closedIn: ov.closedIn,
+          payoffMonth,
+        };
       }),
     [loans, payments],
   );
@@ -48,7 +57,9 @@ export default function Loans() {
   const outstandingTotal = rows.reduce((a, r) => a + r.outstanding, 0);
   const emiTotal = activeRows.reduce((a, r) => a + r.loan.emiPaise, 0);
   const borrowedTotal = rows.reduce((a, r) => a + r.loan.principalPaise, 0);
-  const paidTotal = Math.max(0, borrowedTotal - outstandingTotal);
+  const paidTotal = rows.reduce((a, r) => a + r.repaid, 0);
+  const paidInstallmentTotal = rows.reduce((a, r) => a + r.paidInstallments, 0);
+  const pendingInstallmentTotal = rows.reduce((a, r) => a + r.pendingInstallments, 0);
   const agg = useMemo(() => aggregateLoans(loans, payments), [loans, payments]);
   const nextDue = agg.nextDue;
 
@@ -63,7 +74,7 @@ export default function Loans() {
     ]);
   };
 
-  const renderLoanCard = ({ loan, outstanding, repaid, ratio, nextDue, overdueCount, closedIn, payoffMonth }: (typeof rows)[number]) => {
+  const renderLoanCard = ({ loan, outstanding, repaid, ratio, paidInstallments, pendingInstallments, nextDue, overdueCount, closedIn, payoffMonth }: (typeof rows)[number]) => {
     const status =
       outstanding <= 0
         ? { label: `Paid off${closedIn ? ` · ${labelMonth(closedIn)}` : ''}`, color: colors.savings }
@@ -72,6 +83,12 @@ export default function Loans() {
           : nextDue
             ? { label: `Due ${dueDayOf(loan)} ${shortMonth(nextDue.month)}`, color: colors.muted }
             : null;
+    const statusBackground =
+      overdueCount > 0
+        ? colors.deleteActionTint
+        : outstanding <= 0
+          ? colors.savingsTint
+          : colors.canvas;
   const actions = () => (
     <SwipeActions
       editLabel={`Edit loan ${loan.name}`}
@@ -91,29 +108,88 @@ export default function Loans() {
         accessibilityLabel={`Loan ${loan.name}`}
         onPress={() => router.push({ pathname: '/loan/[id]', params: { id: loan.id } })}
       >
-        <Card style={{ gap: 10, borderRadius: 22 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Card style={{ gap: 13, borderRadius: 22, padding: 14 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
             <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: colors.expenseTint, alignItems: 'center', justifyContent: 'center' }}>
               <Feather name={iconForLoan(loan.name)} size={21} color={colors.expense} />
             </View>
-            <View style={{ flex: 1, gap: 1, minWidth: 0 }}>
-              <AppText variant="subheading" numberOfLines={1} style={{ fontSize: 16 }}>{loan.name}</AppText>
-              <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }} numberOfLines={1}>{loan.annualRatePct}% p.a. · {loan.tenureMonths} months{payoffMonth ? ` · payoff ${labelMonth(payoffMonth)}` : ''}</AppText>
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <AppText variant="subheading" numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 16 }}>
+                  {loan.name}
+                </AppText>
+                {status ? (
+                  <View style={{ maxWidth: '48%', paddingHorizontal: 9, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: statusBackground }}>
+                    <AppText variant="caption" color={status.color} numberOfLines={1} style={{ fontSize: 10 }}>
+                      {status.label}
+                    </AppText>
+                  </View>
+                ) : null}
+              </View>
+              <AppText variant="caption" color={colors.muted} style={{ fontSize: 11 }} numberOfLines={1}>
+                {loan.annualRatePct}% p.a. · {loan.tenureMonths} months{payoffMonth ? ` · payoff ${labelMonth(payoffMonth)}` : ''}
+              </AppText>
             </View>
-            {status ? <AppText variant="caption" color={status.color} style={{ fontSize: 12, fontFamily: 'PlusJakartaSans_700Bold' }}>{status.label}</AppText> : null}
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
-            <View style={{ flex: 1, gap: 1 }}>
-              <AppText variant="caption" color={colors.muted} style={{ fontSize: 11 }}>OUTSTANDING</AppText>
-              <Money paise={outstanding} variant="subheading" style={{ fontSize: 19 }} />
+
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1, minWidth: 0, gap: 4, padding: 11, borderRadius: radius.chip, backgroundColor: colors.canvas }}>
+              <AppText variant="caption" color={colors.muted} style={{ fontSize: 10 }}>OUTSTANDING</AppText>
+              <Money
+                paise={outstanding}
+                variant="subheading"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+                style={{ fontSize: 17 }}
+              />
             </View>
-            <View style={{ alignItems: 'flex-end', gap: 1 }}>
-              <AppText variant="caption" color={colors.muted} style={{ fontSize: 11 }}>EMI / MO</AppText>
-              <Money paise={loan.emiPaise} variant="subheading" />
+            <View style={{ flex: 1, minWidth: 0, gap: 4, padding: 11, borderRadius: radius.chip, backgroundColor: colors.expenseTint }}>
+              <AppText variant="caption" color={colors.expenseText} style={{ fontSize: 10 }}>EMI / MONTH</AppText>
+              <Money
+                paise={loan.emiPaise}
+                variant="subheading"
+                color={colors.expense}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+                style={{ fontSize: 17 }}
+              />
             </View>
           </View>
-          <ProgressBar ratio={ratio} color={colors.savings} height={6} />
-          <AppText variant="caption" color={colors.textSoft} style={{ fontSize: 11 }}>{formatINR(repaid)} repaid of {formatINR(loan.principalPaise)}</AppText>
+
+          <View style={{ gap: 7 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <AppText variant="caption" color={colors.textSoft} style={{ fontSize: 11 }}>Principal repaid</AppText>
+              <AppText variant="caption" color={colors.savings} style={{ fontSize: 11 }}>
+                {Math.round(ratio * 100)}%
+              </AppText>
+            </View>
+            <ProgressBar ratio={ratio} color={colors.savings} height={6} />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <AppText variant="caption" color={colors.textSoft} style={{ fontSize: 10 }}>
+                <Money paise={repaid} variant="caption" color={colors.textSoft} /> repaid
+              </AppText>
+              <AppText variant="caption" color={colors.textSoft} style={{ fontSize: 10 }}>
+                of <Money paise={loan.principalPaise} variant="caption" color={colors.textSoft} />
+              </AppText>
+            </View>
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, padding: 9, borderRadius: radius.chip, backgroundColor: colors.incomeTint }}>
+              <Feather name="check-circle" size={14} color={colors.income} />
+              <AppText variant="caption" color={colors.income} style={{ fontSize: 11 }} numberOfLines={1}>
+                {paidInstallments} cleared
+              </AppText>
+            </View>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, padding: 9, borderRadius: radius.chip, backgroundColor: colors.canvas }}>
+              <Feather name="clock" size={14} color={colors.muted} />
+              <AppText variant="caption" color={colors.muted} style={{ fontSize: 11 }} numberOfLines={1}>
+                {pendingInstallments} pending
+              </AppText>
+            </View>
+          </View>
         </Card>
       </Pressable>
       </SwipableRow>
@@ -138,29 +214,193 @@ export default function Loans() {
       }
     >
 
-      {/* Ink summary hero */}
-      {rows.length > 0 ? <View style={{ backgroundColor: colors.ink, borderRadius: radius.hero, padding: 18, gap: 8 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="caption" color={colors.onInkMuted}>Outstanding balance</AppText>
-            <Money paise={outstandingTotal} variant="display" color={colors.white} style={{ fontSize: 30 }} />
+      {rows.length > 0 ? (
+        <View
+          style={{
+            backgroundColor: colors.ink,
+            borderRadius: radius.hero,
+            padding: 16,
+            gap: 14,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 12,
+                  backgroundColor: 'rgba(255,255,255,0.1)',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Feather name="pie-chart" size={16} color={colors.mint} />
+              </View>
+              <View style={{ gap: 1 }}>
+                <AppText variant="label" color={colors.onInkMuted} style={{ fontSize: 11 }}>
+                  LOAN OVERVIEW
+                </AppText>
+                <AppText variant="caption" color={colors.white} style={{ fontSize: 12 }}>
+                  {loans.length} {loans.length === 1 ? 'loan' : 'loans'} tracked
+                </AppText>
+              </View>
+            </View>
+            <View
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: radius.pill,
+                backgroundColor: 'rgba(255,255,255,0.08)',
+              }}
+            >
+              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                {activeRows.length} active
+              </AppText>
+            </View>
           </View>
-          <View style={{ alignItems: 'flex-end', gap: 2 }}>
-            <AppText variant="caption" color={colors.onInkMuted}>EMI / month</AppText>
-            <Money paise={emiTotal} variant="subheading" color={colors.mint} />
+
+          <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 9 }}>
+            <View style={{ flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 }}>
+              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                OUTSTANDING BALANCE
+              </AppText>
+              <Money
+                paise={outstandingTotal}
+                variant="display"
+                color={colors.white}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={{ fontSize: 29 }}
+              />
+            </View>
+            <View
+              style={{
+                width: '38%',
+                minWidth: 100,
+                justifyContent: 'center',
+                gap: 4,
+                padding: 11,
+                borderRadius: radius.card,
+                backgroundColor: 'rgba(255,255,255,0.07)',
+              }}
+            >
+              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                EMI / MONTH
+              </AppText>
+              <Money
+                paise={emiTotal}
+                variant="subheading"
+                color={colors.mint}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              />
+            </View>
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>
+                Principal repaid
+              </AppText>
+              <AppText variant="caption" color={colors.mint} style={{ fontSize: 11 }}>
+                {borrowedTotal ? Math.round((paidTotal / borrowedTotal) * 100) : 0}%
+              </AppText>
+            </View>
+            <ProgressBar
+              ratio={borrowedTotal ? paidTotal / borrowedTotal : 0}
+              color={colors.mint}
+              track="rgba(255,255,255,0.15)"
+              height={6}
+            />
+            <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+              <Money paise={paidTotal} variant="caption" color={colors.onInkMuted} /> repaid of{' '}
+              <Money paise={borrowedTotal} variant="caption" color={colors.onInkMuted} />
+            </AppText>
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View
+              style={{
+                flex: 1,
+                minWidth: 0,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                padding: 10,
+                borderRadius: radius.chip,
+                backgroundColor: 'rgba(95,211,181,0.12)',
+              }}
+            >
+              <Feather name="check-circle" size={15} color={colors.mint} />
+              <View style={{ minWidth: 0 }}>
+                <AppText variant="subheading" color={colors.white} style={{ fontSize: 14 }}>
+                  {paidInstallmentTotal}
+                </AppText>
+                <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                  cleared
+                </AppText>
+              </View>
+            </View>
+            <View
+              style={{
+                flex: 1,
+                minWidth: 0,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                padding: 10,
+                borderRadius: radius.chip,
+                backgroundColor: 'rgba(255,255,255,0.06)',
+              }}
+            >
+              <Feather name="clock" size={15} color={colors.onInkMuted} />
+              <View style={{ minWidth: 0 }}>
+                <AppText variant="subheading" color={colors.white} style={{ fontSize: 14 }}>
+                  {pendingInstallmentTotal}
+                </AppText>
+                <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                  pending
+                </AppText>
+              </View>
+            </View>
+          </View>
+
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              paddingHorizontal: 11,
+              paddingVertical: 9,
+              borderRadius: radius.chip,
+              backgroundColor: agg.overdue > 0 ? 'rgba(179,38,30,0.2)' : 'rgba(255,255,255,0.06)',
+            }}
+          >
+            <Feather
+              name={agg.overdue > 0 ? 'alert-circle' : nextDue ? 'calendar' : 'check-circle'}
+              size={15}
+              color={agg.overdue > 0 ? '#FF9C8F' : colors.mint}
+            />
+            {agg.overdue > 0 ? (
+              <AppText variant="caption" color="#FF9C8F" style={{ flex: 1, fontSize: 11 }}>
+                {agg.overdue} installment{agg.overdue === 1 ? '' : 's'} overdue
+              </AppText>
+            ) : nextDue ? (
+              <AppText variant="caption" color={colors.onInkMuted} style={{ flex: 1, fontSize: 11 }}>
+                Next EMI <Money paise={nextDue.emi} variant="caption" color={colors.white} /> ·{' '}
+                {dueDayOf(loans.find((loan) => loan.id === nextDue.loanId)!)} {labelMonth(nextDue.month)}
+              </AppText>
+            ) : (
+              <AppText variant="caption" color={colors.mint} style={{ flex: 1, fontSize: 11 }}>
+                All loans paid off
+              </AppText>
+            )}
           </View>
         </View>
-        <ProgressBar ratio={borrowedTotal ? paidTotal / borrowedTotal : 0} color={colors.mint} track="rgba(255,255,255,0.15)" height={5} />
-        {agg.overdue > 0 ? (
-          <AppText variant="caption" color="#FF9C8F" style={{ fontFamily: 'PlusJakartaSans_700Bold' }}>{agg.overdue} instalment{agg.overdue === 1 ? '' : 's'} overdue</AppText>
-        ) : nextDue ? (
-          <AppText variant="caption" color={colors.mint}>Next EMI {formatINR(nextDue.emi)} · {dueDayOf(loans.find((l) => l.id === nextDue.loanId)!)} {labelMonth(nextDue.month)}</AppText>
-        ) : loans.length > 0 ? (
-          <AppText variant="caption" color={colors.mint}>All loans paid off</AppText>
-        ) : (
-          <AppText variant="caption" color={colors.onInkMuted}>{formatINR(paidTotal)} repaid so far</AppText>
-        )}
-      </View> : null}
+      ) : null}
 
       {rows.length === 0 ? (
         <EmptyState

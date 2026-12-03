@@ -104,46 +104,102 @@ export default function Login() {
           color={colors.textSoft}
           style={{ fontFamily: font.regular, lineHeight: 22, maxWidth: 300 }}
         >
-          Plan each month, log what you actually spend, and watch your balance
+          Set a monthly budget, track your activity, and watch your balance
           grow.
         </AppText>
-        <View style={{ gap: 8, maxWidth: 340 }}>
+        <View
+          style={{
+            maxWidth: 340,
+            backgroundColor: colors.ink,
+            borderRadius: radius.hero,
+            borderWidth: 1,
+            borderColor: "rgba(255,255,255,0.08)",
+            padding: 14,
+            gap: 12,
+          }}
+        >
           <View
             style={{
-              minHeight: 44,
-              borderRadius: 14,
-              backgroundColor: colors.ink,
-              paddingHorizontal: 12,
-              paddingVertical: 9,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 8,
+              gap: 10,
             }}
           >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 12,
+                  backgroundColor: "rgba(255,255,255,0.1)",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Feather name="pie-chart" size={16} color={colors.mint} />
+              </View>
+              <View style={{ gap: 1 }}>
+                <AppText variant="label" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                  MONEY OVERVIEW
+                </AppText>
+                <AppText variant="caption" color={colors.white} style={{ fontSize: 11 }}>
+                  Example dashboard
+                </AppText>
+              </View>
+            </View>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                borderRadius: 999,
+                backgroundColor: "rgba(95,211,181,0.14)",
+                paddingHorizontal: 9,
+                paddingVertical: 5,
+              }}
+            >
+              <Feather name="eye" size={12} color={colors.mint} />
+              <AppText variant="caption" color={colors.mint} style={{ fontSize: 9 }}>
+                PREVIEW
+              </AppText>
+            </View>
+          </View>
+
+          <View style={{ gap: 2 }}>
             <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>
-              Balance, all months
+              Total balance · all months
             </AppText>
-            <AppText variant="subheading" color={colors.mint}>
+            <AppText
+              variant="display"
+              color={colors.white}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              style={{ fontSize: 28 }}
+            >
               ₹1,84,300
             </AppText>
           </View>
+
           <View style={{ flexDirection: "row", gap: 8 }}>
             <View
               style={{
                 flex: 1,
-                minHeight: 48,
+                minWidth: 0,
                 borderRadius: 14,
-                backgroundColor: colors.ink,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                justifyContent: "center",
-                gap: 2,
+                backgroundColor: "rgba(255,255,255,0.07)",
+                paddingHorizontal: 10,
+                paddingVertical: 9,
+                gap: 4,
               }}
             >
-              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
-                Planned
-              </AppText>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <Feather name="target" size={13} color={colors.mint} />
+                <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                  Budget
+                </AppText>
+              </View>
               <AppText variant="subheading" color={colors.white} style={{ fontSize: 14 }}>
                 ₹75,000
               </AppText>
@@ -151,18 +207,20 @@ export default function Login() {
             <View
               style={{
                 flex: 1,
-                minHeight: 48,
+                minWidth: 0,
                 borderRadius: 14,
-                backgroundColor: colors.ink,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                justifyContent: "center",
-                gap: 2,
+                backgroundColor: "rgba(255,255,255,0.07)",
+                paddingHorizontal: 10,
+                paddingVertical: 9,
+                gap: 4,
               }}
             >
-              <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
-                Actual
-              </AppText>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <Feather name="activity" size={13} color={colors.mint} />
+                <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                  Activity
+                </AppText>
+              </View>
               <AppText variant="subheading" color={colors.white} style={{ fontSize: 14 }}>
                 ₹63,350
               </AppText>
@@ -218,6 +276,7 @@ export default function Login() {
                 accessibilityLabel="Email address"
                 value={email}
                 onChangeText={setEmail}
+                editable={!busy}
                 placeholder="you@email.com"
                 placeholderTextColor={colors.muted}
                 autoCapitalize="none"
@@ -260,6 +319,7 @@ export default function Login() {
               accessibilityLabel="6-digit code"
               value={code}
               onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 6))}
+              editable={!busy}
               placeholder="••••••"
               placeholderTextColor={colors.muted}
               keyboardType="number-pad"
@@ -296,6 +356,8 @@ export default function Login() {
             </AppText>
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
               onPress={() => {
                 setStep("email");
                 setCode("");
@@ -304,6 +366,7 @@ export default function Login() {
                 height: 44,
                 alignItems: "center",
                 justifyContent: "center",
+                opacity: busy ? 0.45 : 1,
               }}
             >
               <AppText
