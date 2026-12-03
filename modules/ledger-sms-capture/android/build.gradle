@@ -1,5 +1,9 @@
 apply plugin: 'com.android.library'
 apply plugin: 'expo-module-gradle-plugin'
 
+android {
+  namespace 'expo.modules.ledgersmscapture'
+}
+
 group = 'expo.modules.ledgersmscapture'
 version = '1.0.0'
