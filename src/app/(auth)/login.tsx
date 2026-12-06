@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, font, isDark, radius } from "@/theme";
 import { AppText } from "@/components/ui/AppText";
@@ -43,6 +44,7 @@ export default function Login() {
     setGuestBusy(true);
     try {
       await continueAsGuest();
+      if (!useAuth.getState().setupComplete) router.replace("/onboarding-categories");
     } catch (cause) {
       showError(cause instanceof Error ? cause.message : "Could not start guest mode. Please try again.");
     } finally {
@@ -55,6 +57,7 @@ export default function Login() {
     try {
       if (isMockMode) {
         await signInWithMockUser(email);
+        router.replace("/onboarding-categories");
         return;
       }
       await requestCode(email);
@@ -76,6 +79,7 @@ export default function Login() {
     setAuthBusy(true);
     try {
       await signIn(email, code);
+      if (!useAuth.getState().setupComplete) router.replace("/onboarding-categories");
     } catch (cause) {
       showError(
         cause instanceof ApiError

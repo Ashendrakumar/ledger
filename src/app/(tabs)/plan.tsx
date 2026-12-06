@@ -255,7 +255,7 @@ export default function Budget() {
             </View>
           )}
           {planned.length === 0 ? (
-            <View style={{ gap: 6 }}>
+            <View style={{ gap: 6, marginTop: 16 }}>
               <Button
                 label="Auto-build suggested budget"
                 variant="outline"
