@@ -1,15 +1,29 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Entry, Goal, Loan, LoanPayment } from '@/types';
+import type { Entry, EntryType, Goal, Loan, LoanPayment } from '@/types';
 import { authenticatedRequest, ApiError } from './api';
 import { useEntries } from '@/store/entries';
 import { useGoals } from '@/store/goals';
 import { useLoans } from '@/store/loans';
 import { useSmsCapture, type SmsCaptureState } from '@/store/smsCapture';
+import { useCategories } from '@/store/categories';
+import { categoryKey, type CategoryDefinition } from './categories';
+import { GUEST_USER_ID, isLocalOnlyUserId } from './appMode';
 
 type Resource = 'entries' | 'goals' | 'loans' | 'loan-payments';
 type DomainRecord = Entry | Goal | Loan | LoanPayment;
 type SmsCaptureSnapshot = Pick<SmsCaptureState, 'enabled' | 'lastScannedAt' | 'suggestions'>;
-type Snapshot = { entries: Entry[]; goals: Goal[]; loans: Loan[]; payments: LoanPayment[]; smsCapture: SmsCaptureSnapshot };
+type CategorySnapshot = {
+  customCategories: Record<EntryType, CategoryDefinition[]>;
+  hiddenCategories: Record<EntryType, string[]>;
+};
+type Snapshot = {
+  entries: Entry[];
+  goals: Goal[];
+  loans: Loan[];
+  payments: LoanPayment[];
+  smsCapture: SmsCaptureSnapshot;
+  categories: CategorySnapshot;
+};
 type Change = {
   opId: string;
   resource: Resource;
@@ -34,12 +48,14 @@ const outboxKey = (userId: string) => `ledger.sync-outbox.${userId}`;
 const cacheKey = (userId: string) => `ledger.domain-cache.${userId}`;
 const cursorKey = (userId: string) => `ledger.sync-cursor.${userId}`;
 const bootstrapKey = (userId: string) => `ledger.sync-bootstrapped.${userId}`;
+const emptyCategoryMap = <T,>(): Record<EntryType, T[]> => ({ expense: [], income: [], saving: [] });
 const emptySnapshot = (): Snapshot => ({
   entries: [],
   goals: [],
   loans: [],
   payments: [],
   smsCapture: { enabled: false, lastScannedAt: null, suggestions: [] },
+  categories: { customCategories: emptyCategoryMap(), hiddenCategories: emptyCategoryMap() },
 });
 
 let generation = 0;
@@ -67,6 +83,10 @@ function currentSnapshot(): Snapshot {
       lastScannedAt: useSmsCapture.getState().lastScannedAt,
       suggestions: useSmsCapture.getState().suggestions,
     },
+    categories: {
+      customCategories: useCategories.getState().customCategories,
+      hiddenCategories: useCategories.getState().hiddenCategories,
+    },
   };
 }
 
@@ -77,6 +97,7 @@ function applySnapshot(snapshot: Snapshot) {
     useGoals.setState({ goals: snapshot.goals });
     useLoans.setState({ loans: snapshot.loans, payments: snapshot.payments });
     useSmsCapture.setState(snapshot.smsCapture);
+    useCategories.setState(snapshot.categories);
   } finally {
     suppressStoreEvents = false;
   }
@@ -88,11 +109,12 @@ async function persistSnapshot(snapshot: Snapshot) {
     ['ledger.goals', JSON.stringify({ state: { goals: snapshot.goals }, version: 1 })],
     ['ledger.loans', JSON.stringify({ state: { loans: snapshot.loans, payments: snapshot.payments }, version: 2 })],
     ['ledger.sms-capture', JSON.stringify({ state: snapshot.smsCapture, version: 1 })],
+    ['ledger.categories', JSON.stringify({ state: snapshot.categories, version: 2 })],
   ]);
 }
 
 async function waitForStoreHydration() {
-  const stores = [useEntries, useGoals, useLoans, useSmsCapture];
+  const stores = [useEntries, useGoals, useLoans, useSmsCapture, useCategories];
   await Promise.all(stores.map((store) => new Promise<void>((resolve) => {
     if (store.persist.hasHydrated()) {
       resolve();
@@ -105,18 +127,92 @@ async function waitForStoreHydration() {
   })));
 }
 
-async function activateAccount(userId: string): Promise<boolean> {
+function normalizeSnapshot(snapshot: Partial<Snapshot>): Snapshot {
+  const empty = emptySnapshot();
+  return {
+    entries: snapshot.entries ?? empty.entries,
+    goals: snapshot.goals ?? empty.goals,
+    loans: snapshot.loans ?? empty.loans,
+    payments: snapshot.payments ?? empty.payments,
+    smsCapture: { ...empty.smsCapture, ...snapshot.smsCapture },
+    categories: {
+      customCategories: { ...empty.categories.customCategories, ...snapshot.categories?.customCategories },
+      hiddenCategories: { ...empty.categories.hiddenCategories, ...snapshot.categories?.hiddenCategories },
+    },
+  };
+}
+
+function mergeRows<T extends { id: string }>(accountRows: T[], guestRows: T[]) {
+  const rows = new Map(accountRows.map((row) => [row.id, row]));
+  for (const row of guestRows) if (!rows.has(row.id)) rows.set(row.id, row);
+  return [...rows.values()];
+}
+
+function mergeCategoryDefinitions(account: CategorySnapshot, guest: CategorySnapshot): CategorySnapshot {
+  const customCategories = emptyCategoryMap<CategoryDefinition>();
+  const hiddenCategories = emptyCategoryMap<string>();
+  for (const type of ['expense', 'income', 'saving'] as const) {
+    const categories = new Map<string, CategoryDefinition>();
+    for (const category of account.customCategories[type]) categories.set(categoryKey(category.name), category);
+    for (const category of guest.customCategories[type]) categories.set(categoryKey(category.name), category);
+    customCategories[type] = [...categories.values()];
+    const customKeys = new Set(customCategories[type].map((category) => categoryKey(category.name)));
+    const hidden = new Map<string, string>();
+    for (const name of [...account.hiddenCategories[type], ...guest.hiddenCategories[type]]) {
+      const key = categoryKey(name);
+      if (!customKeys.has(key) && !hidden.has(key)) hidden.set(key, name);
+    }
+    hiddenCategories[type] = [...hidden.values()];
+  }
+  return { customCategories, hiddenCategories };
+}
+
+function mergeSnapshots(account: Snapshot, guest: Snapshot): Snapshot {
+  return {
+    entries: mergeRows(account.entries, guest.entries),
+    goals: mergeRows(account.goals, guest.goals),
+    loans: mergeRows(account.loans, guest.loans),
+    payments: mergeRows(account.payments, guest.payments),
+    smsCapture: guest.smsCapture,
+    categories: mergeCategoryDefinitions(account.categories, guest.categories),
+  };
+}
+
+type AccountActivation = { shouldMigrate: boolean; guestSnapshot?: Snapshot };
+
+async function activateAccount(userId: string): Promise<AccountActivation> {
   const previousUserId = await AsyncStorage.getItem(ownerKey);
-  if (previousUserId === userId) return false;
+  if (previousUserId === userId) return { shouldMigrate: false };
   const current = currentSnapshot();
   if (previousUserId) await AsyncStorage.setItem(cacheKey(previousUserId), JSON.stringify(current));
   const stored = previousUserId ? await AsyncStorage.getItem(cacheKey(userId)) : null;
-  const next = stored ? JSON.parse(stored) as Snapshot : previousUserId ? emptySnapshot() : current;
+  const guestSnapshot = previousUserId === GUEST_USER_ID ? current : undefined;
+  const accountSnapshot = stored
+    ? normalizeSnapshot(JSON.parse(stored) as Partial<Snapshot>)
+    : previousUserId ? emptySnapshot() : current;
+  const next = guestSnapshot ? mergeSnapshots(accountSnapshot, guestSnapshot) : accountSnapshot;
   applySnapshot(next);
   await persistSnapshot(next);
   await AsyncStorage.setItem(ownerKey, userId);
-  // Only the first authenticated account adopts the pre-existing local-only ledger.
-  return previousUserId === null;
+  return { shouldMigrate: previousUserId === null, ...(guestSnapshot ? { guestSnapshot } : {}) };
+}
+
+export async function activateLocalGuest(userId: string) {
+  const pendingCycle = cycleInFlight;
+  stopDataSync();
+  if (pendingCycle) await pendingCycle;
+  await waitForStoreHydration();
+  const previousUserId = await AsyncStorage.getItem(ownerKey);
+  if (previousUserId === userId) return;
+  const current = currentSnapshot();
+  if (previousUserId) await AsyncStorage.setItem(cacheKey(previousUserId), JSON.stringify(current));
+  const stored = await AsyncStorage.getItem(cacheKey(userId));
+  const next = stored
+    ? normalizeSnapshot(JSON.parse(stored) as Partial<Snapshot>)
+    : previousUserId ? emptySnapshot() : current;
+  applySnapshot(next);
+  await persistSnapshot(next);
+  await AsyncStorage.setItem(ownerKey, userId);
 }
 
 function payloadFor(resource: Resource, record: DomainRecord): Record<string, unknown> {
@@ -266,6 +362,20 @@ function localRecords(snapshot: Snapshot): Record<Resource, DomainRecord[]> {
   return { entries: snapshot.entries, goals: snapshot.goals, loans: snapshot.loans, 'loan-payments': snapshot.payments };
 }
 
+async function enqueueSnapshot(
+  userId: string,
+  snapshot: Snapshot,
+  isCurrent: () => boolean = () => true,
+) {
+  for (const [resource, items] of Object.entries(localRecords(snapshot)) as [Resource, DomainRecord[]][]) {
+    if (!isCurrent()) return;
+    for (const item of items) {
+      if (!isCurrent()) return;
+      await enqueue(userId, resource, item);
+    }
+  }
+}
+
 async function applyBootstrap(userId: string, records: Record<Resource, RemoteRecord[]>) {
   const pending = await readOutbox(userId);
   const snapshot = currentSnapshot();
@@ -375,6 +485,7 @@ function observeStore<S, T extends { id: string }>(resource: Resource, select: (
 }
 
 export async function startDataSync(userId: string): Promise<() => void> {
+  if (isLocalOnlyUserId(userId)) return () => {};
   activeCleanup?.();
   activeCleanup = null;
   const myGeneration = ++generation;
@@ -383,7 +494,7 @@ export async function startDataSync(userId: string): Promise<() => void> {
   activeUserId = null;
   await waitForStoreHydration();
   if (generation !== myGeneration) return () => {};
-  const shouldMigrate = await activateAccount(userId);
+  const activation = await activateAccount(userId);
   if (generation !== myGeneration) return () => {};
   activeUserId = userId;
   const controller = new AbortController();
@@ -394,15 +505,11 @@ export async function startDataSync(userId: string): Promise<() => void> {
     observeStore('loans', (state) => state.loans, useLoans.subscribe),
     observeStore('loan-payments', (state) => state.payments, useLoans.subscribe),
   ];
-  if (shouldMigrate) {
-    void (async () => {
-      const snapshot = currentSnapshot();
-      for (const [resource, items] of Object.entries(localRecords(snapshot)) as [Resource, DomainRecord[]][]) {
-        if (generation !== myGeneration) return;
-        for (const item of items) await enqueue(userId, resource, item);
-      }
-      if (generation === myGeneration) await runSyncCycle(userId);
-    })().catch(() => scheduleRetry(userId));
+  if (activation.guestSnapshot || activation.shouldMigrate) {
+    const initialSnapshot = activation.guestSnapshot ?? currentSnapshot();
+    void enqueueSnapshot(userId, initialSnapshot, () => generation === myGeneration)
+      .then(() => generation === myGeneration ? runSyncCycle(userId) : undefined)
+      .catch(() => scheduleRetry(userId));
   } else {
     void runSyncCycle(userId);
   }

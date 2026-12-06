@@ -28,6 +28,7 @@ import { requestBudgetAlertPermission } from '@/lib/budgetAlerts';
 import { useUi } from '@/store/ui';
 import { fullMonth, shiftMonth } from '@/lib/dates';
 import { inMonth } from '@/lib/selectors';
+import { guestTrialDaysRemaining } from '@/lib/guestTrial';
 import { useToast } from '@/components/ui/Toast';
 import { useSmsCapture } from '@/store/smsCapture';
 import { useCategories } from '@/store/categories';
@@ -49,7 +50,7 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 );
 
 export default function Settings() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, isGuest, guestStartedAt, beginGuestAccountConversion } = useAuth();
   const { showError } = useToast();
   const s = useSettings();
   const { entries, loadSample, addMany, copyPlanFromPrevious } = useEntries();
@@ -60,6 +61,7 @@ export default function Settings() {
   const [monthMenu, setMonthMenu] = useState(false);
   const [remindersDenied, setRemindersDenied] = useState(false);
   const [budgetAlertsDenied, setBudgetAlertsDenied] = useState(false);
+  const guestDaysLeft = guestTrialDaysRemaining(guestStartedAt);
 
   const exportCsv = async () => {
     try {
@@ -188,9 +190,25 @@ export default function Settings() {
         </View>
         <View style={{ flex: 1 }}>
           <AppText variant="subheading" color={colors.white} numberOfLines={1} style={{ fontSize: 16 }}>{user?.name ?? user?.email.split('@')[0]}</AppText>
-          <AppText variant="caption" color={colors.onInkMuted} numberOfLines={1}>{user?.email}</AppText>
+          <AppText variant="caption" color={colors.onInkMuted} numberOfLines={1}>{isGuest ? 'Local-only guest session' : user?.email}</AppText>
         </View>
       </View>
+
+      {isGuest ? (
+        <View style={{ gap: 8 }}>
+          <AppText variant="caption" color={colors.muted}>
+            {guestDaysLeft === null ? 'Guest data is stored only on this device.' : `${guestDaysLeft} days left in your free guest period. Guest data is stored only on this device.`}
+          </AppText>
+          <Button
+            label="Continue with email and sync"
+            variant="outline"
+            onPress={() => {
+              beginGuestAccountConversion();
+              router.replace('/login');
+            }}
+          />
+        </View>
+      ) : null}
 
       <Group title="PREFERENCES">
         <Row first label="Currency" right={<AppText color={colors.muted} variant="caption">₹ INR</AppText>} />
@@ -212,10 +230,10 @@ export default function Settings() {
 
       <Group title="YOUR DATA">
         <Row first label="Export to CSV or Google Sheets" onPress={exportCsv} />
-        <Row label="Export account backup (JSON)" onPress={() => { void exportAccountJson(); }} />
+        {!isGuest ? <Row label="Export account backup (JSON)" onPress={() => { void exportAccountJson(); }} /> : null}
         <Row label="Import from CSV" onPress={importCsv} />
         <Row label="Load sample data" onPress={() => confirm('Replace your entries with sample data?', 'Replace', loadSample)} />
-        <Row label="Delete account and synced data" onPress={deleteAccount} />
+        {!isGuest ? <Row label="Delete account and synced data" onPress={deleteAccount} /> : null}
       </Group>
 
       <Group title="SECURITY AND ALERTS">
@@ -228,7 +246,7 @@ export default function Settings() {
         <Row label="Autopay (informational)" right={<Toggle label="Autopay" value={s.autopay} onValueChange={(v) => s.set('autopay', v)} />} />
       </Group>
 
-      <Button label="Sign out" variant="danger" onPress={signOut} />
+      <Button label={isGuest ? 'Exit guest mode' : 'Sign out'} variant="danger" onPress={signOut} />
     </Screen>
   );
 }

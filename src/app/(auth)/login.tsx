@@ -4,17 +4,19 @@ import {
   Platform,
   Image,
   Pressable,
+  ScrollView,
   TextInput,
   View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, font, radius } from "@/theme";
+import { colors, font, isDark, radius } from "@/theme";
 import { AppText } from "@/components/ui/AppText";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/store/auth";
 import { ApiError } from "@/lib/api";
 import { isMockMode } from "@/lib/appMode";
+import { guestTrialDaysRemaining } from "@/lib/guestTrial";
 import { useToast } from "@/components/ui/Toast";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -24,15 +26,32 @@ export default function Login() {
   const requestCode = useAuth((s) => s.requestCode);
   const signInWithMockUser = useAuth((s) => s.signInWithMockUser);
   const signIn = useAuth((s) => s.signIn);
+  const continueAsGuest = useAuth((s) => s.continueAsGuest);
+  const guestStartedAt = useAuth((s) => s.guestStartedAt);
   const { showError } = useToast();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
-  const [busy, setBusy] = useState(false);
+  const [guestBusy, setGuestBusy] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const busy = guestBusy || authBusy;
   const valid = EMAIL_RE.test(email.trim());
+  const guestDaysLeft = guestTrialDaysRemaining(guestStartedAt);
+  const guestTrialEnded = guestDaysLeft === 0;
+
+  const startGuestSession = async () => {
+    setGuestBusy(true);
+    try {
+      await continueAsGuest();
+    } catch (cause) {
+      showError(cause instanceof Error ? cause.message : "Could not start guest mode. Please try again.");
+    } finally {
+      setGuestBusy(false);
+    }
+  };
 
   const sendCode = async () => {
-    setBusy(true);
+    setAuthBusy(true);
     try {
       if (isMockMode) {
         await signInWithMockUser(email);
@@ -49,12 +68,12 @@ export default function Login() {
             : "Could not send a code. Please try again.",
       );
     } finally {
-      setBusy(false);
+      setAuthBusy(false);
     }
   };
 
   const verifyCode = async () => {
-    setBusy(true);
+    setAuthBusy(true);
     try {
       await signIn(email, code);
     } catch (cause) {
@@ -64,7 +83,7 @@ export default function Login() {
           : "Could not verify the code. Please try again.",
       );
     } finally {
-      setBusy(false);
+      setAuthBusy(false);
     }
   };
 
@@ -73,30 +92,49 @@ export default function Login() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={{ flex: 1, backgroundColor: colors.canvas }}
     >
-      <View
-        style={{
-          flex: 1,
-          paddingTop: insets.top + 24,
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingTop: insets.top + 18,
+          paddingBottom: Math.max(insets.bottom, 20) + 18,
           paddingHorizontal: 20,
-          gap: 14,
         }}
       >
-        <Image
-          source={require("../../../assets/icon-76.png")}
-          accessible
-          accessibilityLabel="Ledger app logo"
-          style={{
-            width: 52,
-            height: 52,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        />
+      <View
+        style={{
+          flexGrow: 1,
+          width: "100%",
+          maxWidth: 440,
+          alignSelf: "center",
+          gap: 18,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Image
+            source={require("../../../assets/icon-76.png")}
+            accessible
+            accessibilityLabel="Ledger app logo"
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 15,
+              borderWidth: 1,
+              borderColor: colors.border,
+            }}
+          />
+          <View style={{ gap: 2 }}>
+            <AppText variant="subheading">Ledger</AppText>
+            <AppText variant="label" color={colors.muted} style={{ fontSize: 10 }}>
+              PERSONAL FINANCE
+            </AppText>
+          </View>
+        </View>
         <AppText
           variant="display"
           color={colors.text}
-          style={{ fontSize: 36, lineHeight: 40 }}
+          style={{ fontSize: 34, lineHeight: 40 }}
         >
           Know where{"\n"}your money goes.
         </AppText>
@@ -107,151 +145,103 @@ export default function Login() {
           Set a monthly budget, track your activity, and watch your balance
           grow.
         </AppText>
-        <View
-          style={{
-            maxWidth: 340,
-            backgroundColor: colors.ink,
-            borderRadius: radius.hero,
-            borderWidth: 1,
-            borderColor: "rgba(255,255,255,0.08)",
-            padding: 14,
-            gap: 12,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 10,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
+        {step === "email" ? (
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <View
                 style={{
-                  width: 34,
-                  height: 34,
+                  width: 36,
+                  height: 36,
                   borderRadius: 12,
-                  backgroundColor: "rgba(255,255,255,0.1)",
+                  backgroundColor: colors.incomeTint,
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                <Feather name="pie-chart" size={16} color={colors.mint} />
+                <Feather name="user" size={17} color={colors.income} />
               </View>
-              <View style={{ gap: 1 }}>
-                <AppText variant="label" color={colors.onInkMuted} style={{ fontSize: 10 }}>
-                  MONEY OVERVIEW
-                </AppText>
-                <AppText variant="caption" color={colors.white} style={{ fontSize: 11 }}>
-                  Example dashboard
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <AppText variant="subheading">Try without an account</AppText>
+                <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>
+                  {guestDaysLeft === null
+                    ? "30 days free · no email required"
+                    : `${guestDaysLeft} days left · no email required`}
                 </AppText>
               </View>
             </View>
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                borderRadius: 999,
-                backgroundColor: "rgba(95,211,181,0.14)",
-                paddingHorizontal: 9,
-                paddingVertical: 5,
+            <Button
+              label={
+                guestTrialEnded
+                  ? "Guest trial ended"
+                  : guestDaysLeft === null
+                    ? "Try as Guest · 30 days free"
+                    : `Continue as Guest · ${guestDaysLeft} days left`
+              }
+              variant="outline"
+              disabled={guestTrialEnded || busy}
+              loading={guestBusy}
+              height={52}
+              onPress={() => {
+                void startGuestSession();
               }}
-            >
-              <Feather name="eye" size={12} color={colors.mint} />
-              <AppText variant="caption" color={colors.mint} style={{ fontSize: 9 }}>
-                PREVIEW
-              </AppText>
-            </View>
-          </View>
-
-          <View style={{ gap: 2 }}>
-            <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>
-              Total balance · all months
-            </AppText>
+              icon={<Feather name="arrow-right" size={18} color={colors.income} />}
+            />
             <AppText
-              variant="display"
-              color={colors.white}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.8}
-              style={{ fontSize: 28 }}
+              variant="caption"
+              color={colors.muted}
+              style={{ lineHeight: 17, fontSize: 12 }}
             >
-              ₹1,84,300
+              Guest data stays on this device and may be lost if Ledger is removed, your device is lost, or app data is cleared. Sign in later to sync it.
             </AppText>
           </View>
-
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <View
-              style={{
-                flex: 1,
-                minWidth: 0,
-                borderRadius: 14,
-                backgroundColor: "rgba(255,255,255,0.07)",
-                paddingHorizontal: 10,
-                paddingVertical: 9,
-                gap: 4,
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                <Feather name="target" size={13} color={colors.mint} />
-                <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
-                  Budget
-                </AppText>
-              </View>
-              <AppText variant="subheading" color={colors.white} style={{ fontSize: 14 }}>
-                ₹75,000
-              </AppText>
-            </View>
-            <View
-              style={{
-                flex: 1,
-                minWidth: 0,
-                borderRadius: 14,
-                backgroundColor: "rgba(255,255,255,0.07)",
-                paddingHorizontal: 10,
-                paddingVertical: 9,
-                gap: 4,
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                <Feather name="activity" size={13} color={colors.mint} />
-                <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
-                  Activity
-                </AppText>
-              </View>
-              <AppText variant="subheading" color={colors.white} style={{ fontSize: 14 }}>
-                ₹63,350
-              </AppText>
-            </View>
-          </View>
-        </View>
+        ) : null}
       </View>
+
+      {step === "email" ? (
+        <View
+          style={{
+            width: "100%",
+            maxWidth: 440,
+            alignSelf: "center",
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            marginTop: 18,
+            marginBottom: 12,
+          }}
+        >
+          <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+          <AppText variant="label" color={colors.muted} style={{ fontSize: 10 }}>
+            OR SIGN IN WITH EMAIL
+          </AppText>
+          <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+        </View>
+      ) : null}
 
       <View
         style={{
+          width: "100%",
+          maxWidth: 440,
+          alignSelf: "center",
           backgroundColor: colors.card,
-          borderTopLeftRadius: radius.sheet,
-          borderTopRightRadius: radius.sheet,
-          borderTopWidth: 1,
-          borderTopColor: colors.border,
-          padding: 24,
-          paddingBottom: Math.max(insets.bottom, 20) + 8,
-          gap: 14,
+          borderRadius: radius.card,
+          borderWidth: 1,
+          borderColor: colors.border,
+          padding: 20,
+          gap: 16,
         }}
       >
         <View>
           <AppText variant="heading" style={{ fontSize: 22 }}>
-            {step === "email" ? "Welcome" : "Check your email"}
+            {step === "email" ? "Welcome to Ledger" : "Check your email"}
           </AppText>
           <AppText
             variant="caption"
             color={colors.muted}
-            style={{ marginTop: 4, fontSize: 14 }}
+            style={{ marginTop: 4, fontSize: 13, lineHeight: 19 }}
           >
             {step === "email"
-              ? "Enter your email to sign in or create an account."
+              ? "Sign in or create an account with your email. No password needed."
               : `We sent a 6-digit code to ${email.trim()}.`}
           </AppText>
         </View>
@@ -264,14 +254,14 @@ export default function Login() {
                 borderRadius: 16,
                 backgroundColor: colors.canvas,
                 borderWidth: 2,
-                borderColor: colors.primary,
+                borderColor: colors.income,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 10,
                 paddingHorizontal: 14,
               }}
             >
-              <Feather name="mail" size={20} color={colors.primary} />
+              <Feather name="mail" size={20} color={colors.income} />
               <TextInput
                 accessibilityLabel="Email address"
                 value={email}
@@ -297,14 +287,14 @@ export default function Login() {
                   ? "Continue with demo account"
                   : "Continue with email"
               }
-              disabled={!valid}
-              loading={busy}
+              disabled={!valid || busy}
+              loading={authBusy}
               height={56}
               onPress={() => {
                 void sendCode();
               }}
               icon={
-                <Feather name="arrow-right" size={18} color={colors.mint} />
+                <Feather name="arrow-right" size={18} color={isDark() ? colors.ink : colors.mint} />
               }
             />
             <AppText variant="caption" color={colors.muted}>
@@ -330,7 +320,7 @@ export default function Login() {
                 borderRadius: 16,
                 backgroundColor: colors.canvas,
                 borderWidth: 2,
-                borderColor: colors.primary,
+                borderColor: colors.income,
                 textAlign: "center",
                 letterSpacing: 8,
                 fontFamily: font.extrabold,
@@ -340,8 +330,8 @@ export default function Login() {
             />
             <Button
               label="Verify and sign in"
-              disabled={code.length !== 6}
-              loading={busy}
+              disabled={code.length !== 6 || busy}
+              loading={authBusy}
               height={56}
               onPress={() => {
                 void verifyCode();
@@ -379,6 +369,7 @@ export default function Login() {
           </>
         )}
       </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }

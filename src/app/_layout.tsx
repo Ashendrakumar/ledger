@@ -13,13 +13,14 @@ import {
 import { colors, isDark } from '@/theme';
 import { useAuth } from '@/store/auth';
 import { useSettings } from '@/store/settings';
+import { GUEST_TRIAL_DURATION_MS, isGuestTrialExpired } from '@/lib/guestTrial';
 import { AppLockGate } from '@/components/AppLockGate';
 import { ToastProvider } from '@/components/ui/Toast';
 import { initEmiReminderSync } from '@/lib/reminders';
 import { initBudgetAlertSync } from '@/lib/budgetAlerts';
 import { flushOnboarding } from '@/lib/onboardingQueue';
 import { startDataSync } from '@/lib/dataSync';
-import { isMockUserId } from '@/lib/appMode';
+import { isLocalOnlyUserId } from '@/lib/appMode';
 import { startWidgetRefresh } from '@/lib/widgetUpdates';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -34,7 +35,12 @@ export default function RootLayout() {
   const restoreSession = useAuth((s) => s.restoreSession);
   const userId = useAuth((s) => s.user?.id);
   const signedIn = useAuth((s) => !!s.user);
+  const isGuest = useAuth((s) => s.isGuest);
+  const guestStartedAt = useAuth((s) => s.guestStartedAt);
   const setupComplete = useAuth((s) => s.setupComplete);
+  const [trialClock, setTrialClock] = useState(0);
+  const guestExpiresAt = guestStartedAt === null ? null : guestStartedAt + GUEST_TRIAL_DURATION_MS;
+  const guestExpired = isGuest && isGuestTrialExpired(guestStartedAt, trialClock);
   const ready = fontsLoaded && hydrated && sessionChecked;
   // Re-render the tree when the theme mode or the system color scheme changes —
   // `colors` in `@/theme` re-reads the current palette on every render.
@@ -51,11 +57,25 @@ export default function RootLayout() {
   }, [hydrated, restoreSession]);
 
   useEffect(() => {
-    if (sessionChecked && userId && !isMockUserId(userId)) void flushOnboarding(userId);
+    const timer = setTimeout(() => setTrialClock(Date.now()), 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!isGuest || guestExpiresAt === null || Date.now() >= guestExpiresAt) return;
+    const timer = setTimeout(
+      () => setTrialClock(Date.now()),
+      Math.min(guestExpiresAt - Date.now(), 2_000_000_000),
+    );
+    return () => clearTimeout(timer);
+  }, [isGuest, guestExpiresAt, trialClock]);
+
+  useEffect(() => {
+    if (sessionChecked && userId && !isLocalOnlyUserId(userId)) void flushOnboarding(userId);
   }, [sessionChecked, userId]);
 
   useEffect(() => {
-    if (!sessionChecked || !userId || isMockUserId(userId)) return;
+    if (!sessionChecked || !userId || isLocalOnlyUserId(userId)) return;
     let cancelled = false;
     let stop = () => {};
     void startDataSync(userId).then((cleanup) => {
@@ -93,25 +113,30 @@ export default function RootLayout() {
             <Stack.Screen name="(auth)" />
           </Stack.Protected>
           <Stack.Protected guard={signedIn}>
-            <Stack.Protected guard={!setupComplete}>
-              <Stack.Screen name="onboarding-categories" />
-              <Stack.Screen name="onboarding" />
+            <Stack.Protected guard={guestExpired}>
+              <Stack.Screen name="guest-expired" />
             </Stack.Protected>
-            <Stack.Protected guard={setupComplete}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="categories" />
-            <Stack.Screen name="quick-actions" options={modalOpts} />
-            <Stack.Screen name="goals" />
-            <Stack.Screen name="loans" />
-            <Stack.Screen name="loan-new" options={modalOpts} />
-            <Stack.Screen name="loan-prepay" options={modalOpts} />
-            <Stack.Screen name="loan-payment" options={modalOpts} />
-            <Stack.Screen name="loan/[id]" />
-            <Stack.Screen name="settings" />
-            <Stack.Screen name="sms-capture" />
-            <Stack.Screen name="goal-new" options={modalOpts} />
-            <Stack.Screen name="add" options={modalOpts} />
-            <Stack.Screen name="breakdown/[type]" options={modalOpts} />
+            <Stack.Protected guard={!guestExpired}>
+              <Stack.Protected guard={!setupComplete}>
+                <Stack.Screen name="onboarding-categories" />
+                <Stack.Screen name="onboarding" />
+              </Stack.Protected>
+              <Stack.Protected guard={setupComplete}>
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="categories" />
+                <Stack.Screen name="quick-actions" options={modalOpts} />
+                <Stack.Screen name="goals" />
+                <Stack.Screen name="loans" />
+                <Stack.Screen name="loan-new" options={modalOpts} />
+                <Stack.Screen name="loan-prepay" options={modalOpts} />
+                <Stack.Screen name="loan-payment" options={modalOpts} />
+                <Stack.Screen name="loan/[id]" />
+                <Stack.Screen name="settings" />
+                <Stack.Screen name="sms-capture" />
+                <Stack.Screen name="goal-new" options={modalOpts} />
+                <Stack.Screen name="add" options={modalOpts} />
+                <Stack.Screen name="breakdown/[type]" options={modalOpts} />
+              </Stack.Protected>
             </Stack.Protected>
           </Stack.Protected>
         </Stack>

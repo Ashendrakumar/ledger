@@ -5,15 +5,24 @@ import { storage } from './persist';
 import { ApiError, getAccessToken, logoutSession, refreshSession, requestEmailCode, setAccessToken, verifyEmailCode } from '@/lib/api';
 import { clearRefreshToken, getRefreshToken, setRefreshToken } from '@/lib/authTokens';
 import { queueOnboarding } from '@/lib/onboardingQueue';
-import { isMockMode, MOCK_USER_ID } from '@/lib/appMode';
+import { activateLocalGuest } from '@/lib/dataSync';
+import { GUEST_USER_ID, isGuestUserId, isLocalOnlyUserId, isMockMode, MOCK_USER_ID } from '@/lib/appMode';
+import { isGuestTrialExpired } from '@/lib/guestTrial';
 
 interface AuthState {
   user: User | null;
+  isGuest: boolean;
+  guestStartedAt: number | null;
+  guestSetupComplete: boolean;
+  guestOnboardingEntries: Entry[];
+  guestConversionPending: boolean;
   /** True once persisted state has been read from disk. */
   hydrated: boolean;
   setupComplete: boolean;
   sessionChecked: boolean;
   completeSetup: (entries: Entry[]) => Promise<void>;
+  continueAsGuest: () => Promise<void>;
+  beginGuestAccountConversion: () => void;
   requestCode: (email: string) => Promise<void>;
   signInWithMockUser: (email: string) => Promise<void>;
   signIn: (email: string, code: string) => Promise<void>;
@@ -27,13 +36,49 @@ export const useAuth = create<AuthState>()(
   persist(
     (set, get) => ({
       user: null,
+      isGuest: false,
+      guestStartedAt: null,
+      guestSetupComplete: false,
+      guestOnboardingEntries: [],
+      guestConversionPending: false,
       hydrated: false,
       setupComplete: false,
       sessionChecked: false,
       completeSetup: async (entries) => {
-        set({ setupComplete: true });
+        set((state) => ({
+          setupComplete: true,
+          ...(state.isGuest ? { guestSetupComplete: true, guestOnboardingEntries: entries } : {}),
+        }));
         const userId = get().user?.id;
-        if (userId) await queueOnboarding(userId, entries);
+        if (userId && !isLocalOnlyUserId(userId)) await queueOnboarding(userId, entries);
+      },
+      continueAsGuest: async () => {
+        const state = get();
+        if (isGuestTrialExpired(state.guestStartedAt)) {
+          throw new Error('Your guest period has ended. Continue with email to sync your data.');
+        }
+        await activateLocalGuest(GUEST_USER_ID);
+        await clearRefreshToken();
+        setAccessToken(null);
+        const guestStartedAt = get().guestStartedAt ?? Date.now();
+        set({
+          user: { id: GUEST_USER_ID, email: '', name: 'Guest User' },
+          isGuest: true,
+          guestStartedAt,
+          setupComplete: get().guestSetupComplete,
+          guestConversionPending: false,
+          sessionChecked: true,
+        });
+      },
+      beginGuestAccountConversion: () => {
+        if (!get().isGuest) return;
+        set({
+          user: null,
+          isGuest: false,
+          setupComplete: false,
+          guestConversionPending: true,
+          sessionChecked: true,
+        });
       },
       requestCode: async (email) => { await requestEmailCode(email.trim().toLowerCase()); },
       signInWithMockUser: async (email) => {
@@ -46,12 +91,20 @@ export const useAuth = create<AuthState>()(
         });
       },
       signIn: async (email, code) => {
+        const beforeSignIn = get();
+        const completingGuest = beforeSignIn.isGuest || beforeSignIn.guestConversionPending;
         const result = await verifyEmailCode(email.trim().toLowerCase(), code);
         await setRefreshToken(result.tokens.refreshToken);
         setAccessToken(result.tokens.accessToken);
+        if (completingGuest && beforeSignIn.guestSetupComplete && !result.user.setupCompleted) {
+          await queueOnboarding(result.user.id, beforeSignIn.guestOnboardingEntries);
+        }
         set({
           user: { id: result.user.id, email: result.user.email, name: result.user.name },
-          setupComplete: Boolean(result.user.setupCompleted),
+          isGuest: false,
+          setupComplete: Boolean(result.user.setupCompleted) || (completingGuest && beforeSignIn.guestSetupComplete),
+          guestOnboardingEntries: [],
+          guestConversionPending: false,
           sessionChecked: true,
         });
       },
@@ -59,11 +112,22 @@ export const useAuth = create<AuthState>()(
         if (!get().hydrated || get().sessionChecked) return;
         if (sessionRestore) return sessionRestore;
         sessionRestore = (async () => {
+          const currentUser = get().user;
+          if (currentUser && isGuestUserId(currentUser.id)) {
+            setAccessToken(null);
+            set({
+              isGuest: true,
+              setupComplete: get().guestSetupComplete,
+              sessionChecked: true,
+            });
+            return;
+          }
           if (isMockMode) {
             const user = get().user;
             setAccessToken(null);
             set({
               user: user ? { ...user, id: MOCK_USER_ID } : null,
+              isGuest: false,
               sessionChecked: true,
             });
             return;
@@ -95,6 +159,7 @@ export const useAuth = create<AuthState>()(
         try { await sessionRestore; } finally { sessionRestore = null; }
       },
       signOut: async () => {
+        const wasGuest = get().isGuest;
         const refreshToken = await getRefreshToken().catch(() => null);
         const accessToken = getAccessToken();
         if (refreshToken && accessToken) {
@@ -102,14 +167,27 @@ export const useAuth = create<AuthState>()(
         }
         await clearRefreshToken().catch(() => {});
         setAccessToken(null);
-        set({ user: null, setupComplete: false });
+        set({
+          user: null,
+          isGuest: false,
+          setupComplete: false,
+          guestConversionPending: wasGuest,
+        });
       },
     }),
     {
       name: 'ledger.auth',
       storage,
       version: 1,
-      partialize: (s) => ({ user: s.user, setupComplete: s.setupComplete }),
+      partialize: (s) => ({
+        user: s.user,
+        setupComplete: s.setupComplete,
+        isGuest: s.isGuest,
+        guestStartedAt: s.guestStartedAt,
+        guestSetupComplete: s.guestSetupComplete,
+        guestOnboardingEntries: s.guestOnboardingEntries,
+        guestConversionPending: s.guestConversionPending,
+      }),
       onRehydrateStorage: () => () => useAuth.setState({ hydrated: true }),
     },
   ),
