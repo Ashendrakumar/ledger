@@ -1,5 +1,5 @@
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
-import { BANK_SENDER_HINTS, matchSmsCapture, parseBankSms } from './smsCapture';
+import { BANK_SENDER_HINTS, isSmsReceivedInMonth, matchSmsCapture, parseBankSms } from './smsCapture';
 import type { Entry, Loan, LoanPayment } from '@/types';
 import { isSmsCaptureNativeAvailable, readBankMessages } from '../../modules/ledger-sms-capture';
 
@@ -30,13 +30,17 @@ export async function openSmsPermissionSettings(): Promise<void> {
   await Linking.openSettings();
 }
 
-export async function scanBankMessages(entries: Entry[], loans: Loan[], payments: LoanPayment[]) {
+export async function scanBankMessages(entries: Entry[], loans: Loan[], payments: LoanPayment[], month: string) {
   if (Platform.OS !== 'android') throw new Error('SMS capture is available on Android only.');
   if (!isSmsCaptureNativeAvailable) throw new Error('Install the Ledger Android development build to scan messages.');
   if (!(await hasSmsReadPermission())) throw new Error('Allow SMS access in Settings before scanning.');
 
-  const messages = await readBankMessages([...BANK_SENDER_HINTS], Date.now() - 90 * 24 * 60 * 60 * 1000);
+  const [year, monthNumber] = month.split('-').map(Number);
+  const sinceTimestamp = new Date(year, monthNumber - 1, 1).getTime();
+  const untilTimestamp = new Date(year, monthNumber, 1).getTime();
+  const messages = await readBankMessages([...BANK_SENDER_HINTS], sinceTimestamp, untilTimestamp);
   return messages.flatMap((message) => {
+    if (!isSmsReceivedInMonth(message.receivedAt, month)) return [];
     const parsed = parseBankSms(message.body, message.receivedAt, message.messageIdHash);
     if (!parsed) return [];
     return [{ ...parsed, match: matchSmsCapture(parsed, entries, loans, payments) }];

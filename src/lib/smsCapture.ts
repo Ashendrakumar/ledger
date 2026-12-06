@@ -18,6 +18,12 @@ export interface ParsedSmsTransaction {
   reference?: string;
 }
 
+export function isSmsReceivedInMonth(receivedAt: number, month: string): boolean {
+  const date = new Date(receivedAt);
+  return Number.isFinite(date.getTime())
+    && `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}` === month;
+}
+
 export type SmsCaptureMatch =
   | { kind: 'emi'; loanId: string; label: string; amountPaise: number }
   | { kind: 'recurring'; category: string; label: string; amountPaise: number };

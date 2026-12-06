@@ -9,7 +9,9 @@ import { Card } from '@/components/ui/Card';
 import { Money } from '@/components/ui/Money';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { useToast } from '@/components/ui/Toast';
+import { MonthMenu } from '@/components/MonthMenu';
 import { hasSmsReadPermission, openSmsPermissionSettings, requestSmsReadPermission, scanBankMessages } from '@/lib/smsCaptureNative';
+import { fullMonth, monthKey, shiftMonth } from '@/lib/dates';
 import { isSmsCaptureNativeAvailable } from '../../modules/ledger-sms-capture';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
@@ -46,15 +48,30 @@ function SuggestionCard({ item, onAdd }: { item: SmsSuggestion; onAdd: (suggesti
   const setSuggestionStatus = useSmsCapture((state) => state.setSuggestionStatus);
   const match = matchLabel(item);
   const pending = item.status === 'pending';
+  const isIncome = item.type === 'income';
+  const amountColor = isIncome ? colors.income : colors.expense;
+  const categoryTint = item.category === 'Other' ? colors.savingsTint : isIncome ? colors.incomeTint : colors.expenseTint;
+  const statusLabel = item.status === 'added' ? 'Added' : item.status === 'ignored' ? 'Ignored' : undefined;
 
   return (
     <Card style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-        <View style={{ flex: 1, gap: 3 }}>
-          <AppText variant="title" numberOfLines={1}>{item.merchant}</AppText>
-          <AppText variant="caption" color={colors.muted}>{item.date} · {item.category}</AppText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: isIncome ? colors.incomeTint : colors.expenseTint }}>
+          <Feather name={isIncome ? 'arrow-down-left' : 'arrow-up-right'} size={19} color={amountColor} />
         </View>
-        <Money paise={item.amountPaise} variant="title" color={item.type === 'income' ? colors.income : colors.expense} sign />
+        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <AppText variant="subheading" numberOfLines={1}>{item.merchant}</AppText>
+          <AppText variant="caption" color={colors.muted}>{item.date}</AppText>
+        </View>
+        <Money paise={item.amountPaise} variant="subheading" color={amountColor} sign />
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <View style={{ alignSelf: 'flex-start', borderRadius: 999, backgroundColor: categoryTint, paddingHorizontal: 10, paddingVertical: 5 }}>
+          <AppText variant="label" color={amountColor}>{item.category}</AppText>
+        </View>
+        {statusLabel ? (
+          <AppText variant="caption" color={item.status === 'added' ? colors.primary : colors.muted}>{statusLabel}</AppText>
+        ) : null}
       </View>
       {(item.accountTail || item.reference) ? (
         <AppText variant="caption" color={colors.muted}>
@@ -105,6 +122,7 @@ function SuggestionCard({ item, onAdd }: { item: SmsSuggestion; onAdd: (suggesti
 
 export default function SmsCaptureScreen() {
   const { showError } = useToast();
+  const currentMonth = monthKey(new Date());
   const entries = useEntries((state) => state.entries);
   const loans = useLoans((state) => state.loans);
   const payments = useLoans((state) => state.payments);
@@ -117,6 +135,20 @@ export default function SmsCaptureScreen() {
   const [permissionGranted, setPermissionGranted] = useState(false);
   const [busy, setBusy] = useState<'permission' | 'scan' | null>(null);
   const [error, setError] = useState('');
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [monthPickerVisible, setMonthPickerVisible] = useState(false);
+  const [expandedMonths, setExpandedMonths] = useState(() => new Set([currentMonth]));
+  const monthGroups = Array.from(
+    suggestions.reduce((groups, item) => {
+      const month = item.scannedMonth ?? item.date.slice(0, 7);
+      const items = groups.get(month) ?? [];
+      items.push(item);
+      groups.set(month, items);
+      return groups;
+    }, new Map<string, SmsSuggestion[]>()),
+  )
+    .sort(([monthA], [monthB]) => monthB.localeCompare(monthA))
+    .map(([month, items]) => [month, items.sort((a, b) => b.date.localeCompare(a.date))] as const);
 
   const addSuggestion = (item: SmsSuggestion) => {
     if (useSmsCapture.getState().suggestions.find((suggestion) => suggestion.id === item.id)?.status !== 'pending') return;
@@ -169,10 +201,11 @@ export default function SmsCaptureScreen() {
     setBusy('scan');
     setError('');
     try {
-      const found = await scanBankMessages(entries, loans, payments);
-      const added = addSuggestions(found);
+      const found = await scanBankMessages(entries, loans, payments, selectedMonth);
+      const added = addSuggestions(found.map((item) => ({ ...item, scannedMonth: selectedMonth })));
+      setExpandedMonths((months) => new Set(months).add(selectedMonth));
       setLastScannedAt(new Date().toISOString());
-      if (added === 0) setError(found.length ? 'No new suggestions. These messages were already reviewed.' : 'No bank or UPI transactions found in the last 90 days.');
+      if (added === 0) setError(found.length ? 'No new suggestions. These messages were already reviewed.' : `No bank or UPI transactions found in ${fullMonth(selectedMonth)}.`);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not scan bank messages.';
       setError(message);
@@ -180,7 +213,7 @@ export default function SmsCaptureScreen() {
     } finally {
       setBusy(null);
     }
-  }, [addSuggestions, entries, loans, payments, setLastScannedAt, showError]);
+  }, [addSuggestions, entries, loans, payments, selectedMonth, setLastScannedAt, showError]);
 
   const enableCapture = async () => {
     if (Platform.OS !== 'android') {
@@ -225,6 +258,20 @@ export default function SmsCaptureScreen() {
     }
   };
 
+  const selectMonth = (month: string) => {
+    setSelectedMonth(month);
+    setExpandedMonths((months) => new Set(months).add(month));
+  };
+
+  const toggleMonth = (month: string) => {
+    setExpandedMonths((months) => {
+      const next = new Set(months);
+      if (next.has(month)) next.delete(month);
+      else next.add(month);
+      return next;
+    });
+  };
+
   return (
     <Screen tabBar={false} header={<ScreenHeader title="SMS / UPI capture" back />}>
       <Card style={{ gap: 12 }}>
@@ -238,6 +285,22 @@ export default function SmsCaptureScreen() {
         <AppText variant="caption" color={colors.muted}>
           SMS access is restricted by Google Play policy. This feature is intended for a direct APK / development build and may not be approved for Play distribution.
         </AppText>
+        <View style={{ gap: 7 }}>
+          <AppText variant="label" color={colors.muted}>RETRIEVE TRANSACTIONS FROM</AppText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Choose message month, currently ${fullMonth(selectedMonth)}`}
+            accessibilityState={{ disabled: busy !== null }}
+            disabled={busy !== null}
+            onPress={() => setMonthPickerVisible(true)}
+            style={{ minHeight: 56, borderRadius: 14, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.canvas, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: busy !== null ? 0.6 : 1 }}
+          >
+            <Feather name="calendar" size={18} color={colors.primary} />
+            <AppText variant="subheading" style={{ flex: 1 }}>{fullMonth(selectedMonth)}</AppText>
+            <Feather name="chevron-down" size={18} color={colors.muted} />
+          </Pressable>
+          <AppText variant="caption" color={colors.muted}>Choose a month to scan only messages received during that month.</AppText>
+        </View>
         {Platform.OS !== 'android' || !isSmsCaptureNativeAvailable ? (
           <AppText variant="caption" color={colors.expense}>
             Android development build required. This feature is not available in Expo Go.
@@ -245,7 +308,7 @@ export default function SmsCaptureScreen() {
         ) : null}
         {permissionGranted ? (
           <Button
-            label={enabled ? 'Scan recent bank messages' : 'Enable and scan'}
+            label={`Scan ${fullMonth(selectedMonth)} messages`}
             loading={busy === 'scan'}
             disabled={busy !== null}
             onPress={() => { setEnabled(true); void scan(); }}
@@ -265,21 +328,60 @@ export default function SmsCaptureScreen() {
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 }}>
         <View style={{ gap: 2 }}>
-          <AppText variant="title">Suggestions</AppText>
-          <AppText variant="caption" color={colors.muted}>Review before adding to your ledger</AppText>
+          <AppText variant="title">Retrieved suggestions</AppText>
+          <AppText variant="caption" color={colors.muted}>
+            {suggestions.length} {suggestions.length === 1 ? 'transaction' : 'transactions'} across {monthGroups.length} {monthGroups.length === 1 ? 'month' : 'months'}
+          </AppText>
         </View>
         {busy === 'scan' ? <ActivityIndicator color={colors.primary} /> : null}
       </View>
 
-      {suggestions.length ? suggestions.map((item) => <SuggestionCard key={item.id} item={item} onAdd={addSuggestion} />) : (
+      {monthGroups.length ? monthGroups.map(([month, items]) => {
+        const expanded = expandedMonths.has(month);
+        return (
+          <Card key={month} style={{ padding: 0, overflow: 'hidden' }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} ${fullMonth(month)} suggestions`}
+              accessibilityState={{ expanded }}
+              onPress={() => toggleMonth(month)}
+              style={{ minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}
+            >
+              <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.incomeTint }}>
+                <Feather name="calendar" size={18} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="subheading">{fullMonth(month)}</AppText>
+                <AppText variant="caption" color={colors.muted}>
+                  {items.length} {items.length === 1 ? 'suggestion' : 'suggestions'}
+                </AppText>
+              </View>
+              <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={19} color={colors.muted} />
+            </Pressable>
+            {expanded ? (
+              <View style={{ paddingHorizontal: 10, paddingBottom: 10, gap: 10 }}>
+                {items.map((item) => <SuggestionCard key={item.id} item={item} onAdd={addSuggestion} />)}
+              </View>
+            ) : null}
+          </Card>
+        );
+      }) : (
         <Card style={{ alignItems: 'center', gap: 8, paddingVertical: 28 }}>
           <Feather name="inbox" size={28} color={colors.muted} />
           <AppText variant="label">No suggestions yet</AppText>
           <AppText variant="caption" color={colors.muted} style={{ textAlign: 'center' }}>
-            Enable SMS capture and scan to find eligible bank and UPI transactions.
+            Select a month above and scan to find eligible bank and UPI transactions.
           </AppText>
         </Card>
       )}
+      <MonthMenu
+        visible={monthPickerVisible}
+        month={selectedMonth}
+        onChange={selectMonth}
+        onClose={() => setMonthPickerVisible(false)}
+        minMonth={shiftMonth(currentMonth, -36)}
+        maxMonth={currentMonth}
+      />
     </Screen>
   );
 }

@@ -1,9 +1,21 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Entry, Loan } from '@/types';
-import { matchSmsCapture, parseBankSms } from './smsCapture';
+import { isSmsReceivedInMonth, matchSmsCapture, parseBankSms } from './smsCapture';
 
 const hash = 'a'.repeat(64);
+
+describe('isSmsReceivedInMonth', () => {
+  it('includes messages inside the selected month and excludes adjacent months', () => {
+    const firstDay = new Date(2026, 10, 1).getTime();
+    const lastDay = new Date(2026, 11, 0, 23, 59, 59, 999).getTime();
+    assert.equal(isSmsReceivedInMonth(firstDay, '2026-11'), true);
+    assert.equal(isSmsReceivedInMonth(lastDay, '2026-11'), true);
+    assert.equal(isSmsReceivedInMonth(firstDay - 1, '2026-11'), false);
+    assert.equal(isSmsReceivedInMonth(lastDay + 1, '2026-11'), false);
+    assert.equal(isSmsReceivedInMonth(Number.NaN, '2026-11'), false);
+  });
+});
 
 describe('parseBankSms', () => {
   it('parses a debit, Indian currency, merchant, account tail, reference and date', () => {

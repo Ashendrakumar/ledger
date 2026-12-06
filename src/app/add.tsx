@@ -26,8 +26,6 @@ const TYPES: { value: EntryType; label: string }[] = [
 ];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const field = { height: 52, borderRadius: 16, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text } as const;
-
 export default function AddEntry() {
   const {
     id,
@@ -70,6 +68,17 @@ export default function AddEntry() {
   const [date, setDate] = useState(editing?.date ?? smsDate ?? dateForMonth(month));
   const [note, setNote] = useState(editing?.note ?? '');
   const [merchant, setMerchant] = useState(smsMerchant ?? '');
+  const field = {
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    paddingHorizontal: 14,
+    fontFamily: font.semibold,
+    fontSize: 15,
+    color: colors.text,
+  } as const;
 
   const { customCategories, hiddenCategories } = useCategories();
   const cats = useMemo(
@@ -227,7 +236,15 @@ export default function AddEntry() {
               <TextInput accessibilityLabel="Merchant" value={merchant} onChangeText={setMerchant} placeholder="Merchant" placeholderTextColor={colors.muted} style={field} />
             </>
           ) : null}
-          <TextInput accessibilityLabel="Note" value={note} onChangeText={setNote} placeholder="Add a note" placeholderTextColor={colors.muted} style={field} />
+          <TextInput
+            accessibilityLabel="Note"
+            value={note}
+            onChangeText={setNote}
+            placeholder="Add a note"
+            placeholderTextColor={colors.muted}
+            selectionColor={colors.primary}
+            style={field}
+          />
 
           {editing ? <Button label="Delete entry" variant="danger" onPress={del} /> : null}
         </ScrollView>

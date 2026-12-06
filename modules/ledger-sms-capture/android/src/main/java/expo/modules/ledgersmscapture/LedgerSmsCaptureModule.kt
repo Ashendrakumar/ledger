@@ -13,7 +13,7 @@ class LedgerSmsCaptureModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("LedgerSmsCapture")
 
-    AsyncFunction("readBankMessages") { senderHints: List<String>, sinceTimestamp: Double ->
+    AsyncFunction("readBankMessages") { senderHints: List<String>, sinceTimestamp: Double, untilTimestamp: Double ->
       val context = appContext.reactContext ?: throw IllegalStateException("Android context is unavailable.")
       if (context.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
         throw IllegalStateException("SMS read permission has not been granted.")
@@ -26,8 +26,8 @@ class LedgerSmsCaptureModule : Module() {
       if (hints.isEmpty()) return@AsyncFunction emptyList<Map<String, Any>>()
 
       val senderSelection = hints.joinToString(" OR ") { "${Telephony.Sms.ADDRESS} LIKE ?" }
-      val selection = "($senderSelection) AND ${Telephony.Sms.DATE} >= ?"
-      val selectionArgs = hints.map { "%$it%" } + sinceTimestamp.toLong().toString()
+      val selection = "($senderSelection) AND ${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} < ?"
+      val selectionArgs = hints.map { "%$it%" } + sinceTimestamp.toLong().toString() + untilTimestamp.toLong().toString()
       val projection = arrayOf(Telephony.Sms._ID, Telephony.Sms.DATE, Telephony.Sms.BODY)
       val messages = mutableListOf<Map<String, Any>>()
       val inboxUri = Telephony.Sms.Inbox.CONTENT_URI.buildUpon()

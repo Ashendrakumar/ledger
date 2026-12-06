@@ -8,6 +8,7 @@ export type SmsSuggestionStatus = 'pending' | 'added' | 'ignored';
 export interface SmsSuggestion extends ParsedSmsTransaction {
   id: string;
   status: SmsSuggestionStatus;
+  scannedMonth?: string;
   match?: SmsCaptureMatch;
   entryId?: string;
 }
@@ -18,7 +19,7 @@ export interface SmsCaptureState {
   suggestions: SmsSuggestion[];
   setEnabled: (enabled: boolean) => void;
   setLastScannedAt: (value: string) => void;
-  addSuggestions: (suggestions: (ParsedSmsTransaction & { match?: SmsCaptureMatch })[]) => number;
+  addSuggestions: (suggestions: (ParsedSmsTransaction & { match?: SmsCaptureMatch; scannedMonth?: string })[]) => number;
   updateSuggestion: (id: string, patch: Partial<Pick<SmsSuggestion, 'type' | 'amountPaise' | 'merchant' | 'category' | 'date' | 'accountTail' | 'reference' | 'match'>>) => void;
   setSuggestionStatus: (id: string, status: SmsSuggestionStatus, entryId?: string) => void;
   clearAll: () => void;
@@ -34,6 +35,7 @@ export const useSmsCapture = create<SmsCaptureState>()(
       setLastScannedAt: (lastScannedAt) => set({ lastScannedAt }),
       addSuggestions: (incoming) => {
         let added = 0;
+        const incomingByHash = new Map(incoming.map((item) => [item.messageIdHash, item]));
         set((state) => {
           const knownHashes = new Set(state.suggestions.map((item) => item.messageIdHash));
           const fresh = incoming.filter((item) => {
@@ -42,7 +44,11 @@ export const useSmsCapture = create<SmsCaptureState>()(
             return true;
           }).map((item) => ({ ...item, id: item.messageIdHash, status: 'pending' as const }));
           added = fresh.length;
-          return { suggestions: [...fresh, ...state.suggestions] };
+          const existing = state.suggestions.map((item) => {
+            const scanned = incomingByHash.get(item.messageIdHash);
+            return scanned && !item.scannedMonth ? { ...item, scannedMonth: scanned.scannedMonth } : item;
+          });
+          return { suggestions: [...fresh, ...existing] };
         });
         return added;
       },
