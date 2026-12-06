@@ -16,6 +16,7 @@ import { AccumulatedEntryRow } from '@/components/AccumulatedEntryRow';
 import { AccumulatedSummaryCard } from '@/components/AccumulatedSummaryCard';
 import { EntryListSummary } from '@/components/EntryListSummary';
 import { EmptyState } from '@/components/EmptyState';
+import { Button } from '@/components/ui/Button';
 import { typeStyle } from '@/components/EntryRow';
 import { SwipeActions } from '@/components/ui/SwipeActions';
 import { useEntries } from '@/store/entries';
@@ -23,6 +24,7 @@ import { useLoans } from '@/store/loans';
 import { useUi } from '@/store/ui';
 import { total, inMonth, matchesEntryFilter, type EntryFilter } from '@/lib/selectors';
 import { fullMonth, shiftMonth } from '@/lib/dates';
+import { buildSuggestedBudgetEntries } from '@/lib/budgetSuggestion';
 import { buildSchedule } from '@/lib/emi';
 import { formatINR } from '@/lib/money';
 import type { Entry, EntryType } from '@/types';
@@ -32,7 +34,7 @@ const GROUPS: { type: EntryType; title: string }[] = [
 ];
 
 export default function Budget() {
-  const { entries, remove, copyPlanFromPrevious } = useEntries();
+  const { entries, remove, addMany, copyPlanFromPrevious } = useEntries();
   const { loans, payments } = useLoans();
   const month = useUi((state) => state.month);
   const setMonth = useUi((state) => state.setMonth);
@@ -48,6 +50,14 @@ export default function Budget() {
   const toggle = (key: string) => setCollapsed((s) => ({ ...s, [key]: !s[key] }));
 
   const planned = useMemo(() => inMonth(entries, month, 'planned'), [entries, month]);
+  const previousMonth = shiftMonth(month, -1);
+  const previousPlanned = useMemo(() => inMonth(entries, previousMonth, 'planned'), [entries, previousMonth]);
+  const previousIncome = useMemo(
+    () => previousPlanned.filter((entry) => entry.type === 'income'),
+    [previousPlanned],
+  );
+  const previousIncomePaise = previousIncome.reduce((sum, entry) => sum + entry.amountPaise, 0);
+  const includeRent = previousPlanned.some((entry) => entry.type === 'expense' && entry.category.toLowerCase() === 'rent');
   const normalizedQuery = query.trim().toLowerCase();
   const amountQuery = normalizedQuery.replace(/\D/g, '');
   const amountSearch = normalizedQuery.length > 0 && /^[\d₹,\s]+$/.test(normalizedQuery);
@@ -96,6 +106,20 @@ export default function Budget() {
     setQuery('');
     setFilter('all');
     setAccumulated(true);
+  };
+  const buildSuggestedPlan = () => {
+    if (previousIncomePaise <= 0) return;
+    const incomeRows = previousIncome.map((entry) => ({
+      kind: 'planned' as const,
+      type: 'income' as const,
+      amountPaise: entry.amountPaise,
+      category: entry.category,
+      month,
+    }));
+    addMany([
+      ...incomeRows,
+      ...buildSuggestedBudgetEntries(month, previousIncomePaise, includeRent),
+    ]);
   };
   return (
     <>
@@ -231,15 +255,28 @@ export default function Budget() {
             </View>
           )}
           {planned.length === 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => copyPlanFromPrevious(month)}
-              style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 }}
-            >
-              <AppText variant="caption" color={colors.primary}>
-                Copy budget from {fullMonth(shiftMonth(month, -1))}
+            <View style={{ gap: 6 }}>
+              <Button
+                label="Auto-build suggested budget"
+                variant="outline"
+                onPress={buildSuggestedPlan}
+                disabled={previousIncomePaise <= 0}
+              />
+              <AppText variant="caption" color={colors.muted} style={{ textAlign: 'center' }}>
+                {previousIncomePaise > 0
+                  ? `Uses ${fullMonth(previousMonth)} planned income and housing setup with the onboarding percentages.`
+                  : `Add planned income for ${fullMonth(previousMonth)} to enable auto-build.`}
               </AppText>
-            </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => copyPlanFromPrevious(month)}
+                style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 }}
+              >
+                <AppText variant="caption" color={colors.primary}>
+                  Copy budget from {fullMonth(previousMonth)}
+                </AppText>
+              </Pressable>
+            </View>
           ) : null}
           </View>
       )}

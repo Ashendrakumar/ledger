@@ -94,10 +94,12 @@ export default function RootLayout() {
           </Stack.Protected>
           <Stack.Protected guard={signedIn}>
             <Stack.Protected guard={!setupComplete}>
+              <Stack.Screen name="onboarding-categories" />
               <Stack.Screen name="onboarding" />
             </Stack.Protected>
             <Stack.Protected guard={setupComplete}>
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="categories" />
             <Stack.Screen name="quick-actions" options={modalOpts} />
             <Stack.Screen name="goals" />
             <Stack.Screen name="loans" />
