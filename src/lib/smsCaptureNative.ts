@@ -3,6 +3,8 @@ import { BANK_SENDER_HINTS, isSmsReceivedInMonth, matchSmsCapture, parseBankSms 
 import type { Entry, Loan, LoanPayment } from '@/types';
 import { isSmsCaptureNativeAvailable, readBankMessages } from '../../modules/ledger-sms-capture';
 
+const SMS_CAPTURE_FETCH_ENABLED = false;
+
 export type SmsPermissionResult = 'granted' | 'denied' | 'blocked' | 'unavailable' | 'unsupported';
 
 export async function hasSmsReadPermission(): Promise<boolean> {
@@ -31,6 +33,8 @@ export async function openSmsPermissionSettings(): Promise<void> {
 }
 
 export async function scanBankMessages(entries: Entry[], loans: Loan[], payments: LoanPayment[], month: string) {
+  if (!SMS_CAPTURE_FETCH_ENABLED) throw new Error('SMS capture is temporarily paused.');
+
   if (Platform.OS !== 'android') throw new Error('SMS capture is available on Android only.');
   if (!isSmsCaptureNativeAvailable) throw new Error('Install the Ledger Android development build to scan messages.');
   if (!(await hasSmsReadPermission())) throw new Error('Allow SMS access in Settings before scanning.');

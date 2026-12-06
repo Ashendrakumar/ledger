@@ -1,20 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Screen } from '@/components/Screen';
 import { AppText } from '@/components/ui/AppText';
-import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Money } from '@/components/ui/Money';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { useToast } from '@/components/ui/Toast';
-import { MonthMenu } from '@/components/MonthMenu';
-import { hasSmsReadPermission, openSmsPermissionSettings, requestSmsReadPermission, scanBankMessages } from '@/lib/smsCaptureNative';
-import { fullMonth, monthKey, shiftMonth } from '@/lib/dates';
-import { isSmsCaptureNativeAvailable } from '../../modules/ledger-sms-capture';
+import { fullMonth } from '@/lib/dates';
 import { useEntries } from '@/store/entries';
-import { useLoans } from '@/store/loans';
 import { useSmsCapture, type SmsSuggestion } from '@/store/smsCapture';
 import { colors } from '@/theme';
 import type { SmsCapture } from '@/types';
@@ -121,23 +115,10 @@ function SuggestionCard({ item, onAdd }: { item: SmsSuggestion; onAdd: (suggesti
 }
 
 export default function SmsCaptureScreen() {
-  const { showError } = useToast();
-  const currentMonth = monthKey(new Date());
-  const entries = useEntries((state) => state.entries);
-  const loans = useLoans((state) => state.loans);
-  const payments = useLoans((state) => state.payments);
-  const enabled = useSmsCapture((state) => state.enabled);
   const suggestions = useSmsCapture((state) => state.suggestions);
-  const addSuggestions = useSmsCapture((state) => state.addSuggestions);
   const setEnabled = useSmsCapture((state) => state.setEnabled);
-  const setLastScannedAt = useSmsCapture((state) => state.setLastScannedAt);
   const lastScannedAt = useSmsCapture((state) => state.lastScannedAt);
-  const [permissionGranted, setPermissionGranted] = useState(false);
-  const [busy, setBusy] = useState<'permission' | 'scan' | null>(null);
-  const [error, setError] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
-  const [monthPickerVisible, setMonthPickerVisible] = useState(false);
-  const [expandedMonths, setExpandedMonths] = useState(() => new Set([currentMonth]));
+  const [expandedMonths, setExpandedMonths] = useState<Set<string>>(() => new Set());
   const monthGroups = Array.from(
     suggestions.reduce((groups, item) => {
       const month = item.scannedMonth ?? item.date.slice(0, 7);
@@ -149,6 +130,10 @@ export default function SmsCaptureScreen() {
   )
     .sort(([monthA], [monthB]) => monthB.localeCompare(monthA))
     .map(([month, items]) => [month, items.sort((a, b) => b.date.localeCompare(a.date))] as const);
+
+  useEffect(() => {
+    setEnabled(false);
+  }, [setEnabled]);
 
   const addSuggestion = (item: SmsSuggestion) => {
     if (useSmsCapture.getState().suggestions.find((suggestion) => suggestion.id === item.id)?.status !== 'pending') return;
@@ -182,87 +167,6 @@ export default function SmsCaptureScreen() {
     useSmsCapture.getState().setSuggestionStatus(item.id, 'added', created?.id);
   };
 
-  useEffect(() => {
-    if (Platform.OS !== 'android' || !isSmsCaptureNativeAvailable) return;
-    let active = true;
-    void hasSmsReadPermission().then((granted) => {
-      if (active) {
-        setPermissionGranted(granted);
-        if (granted && enabled) return;
-        if (!granted) setEnabled(false);
-      }
-    }).catch(() => {
-      if (active) setError('Could not check SMS permission. Please try again.');
-    });
-    return () => { active = false; };
-  }, [enabled, setEnabled]);
-
-  const scan = useCallback(async () => {
-    setBusy('scan');
-    setError('');
-    try {
-      const found = await scanBankMessages(entries, loans, payments, selectedMonth);
-      const added = addSuggestions(found.map((item) => ({ ...item, scannedMonth: selectedMonth })));
-      setExpandedMonths((months) => new Set(months).add(selectedMonth));
-      setLastScannedAt(new Date().toISOString());
-      if (added === 0) setError(found.length ? 'No new suggestions. These messages were already reviewed.' : `No bank or UPI transactions found in ${fullMonth(selectedMonth)}.`);
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Could not scan bank messages.';
-      setError(message);
-      showError(message);
-    } finally {
-      setBusy(null);
-    }
-  }, [addSuggestions, entries, loans, payments, selectedMonth, setLastScannedAt, showError]);
-
-  const enableCapture = async () => {
-    if (Platform.OS !== 'android') {
-      setError('SMS capture is available on Android only.');
-      return;
-    }
-    if (!isSmsCaptureNativeAvailable) {
-      setError('Install the Ledger Android development build to use SMS capture. Expo Go does not include this native feature.');
-      return;
-    }
-    setBusy('permission');
-    setError('');
-    try {
-      const result = await requestSmsReadPermission();
-      if (result === 'granted') {
-        setPermissionGranted(true);
-        setEnabled(true);
-        await scan();
-      } else if (result === 'blocked') {
-        setError('SMS permission is blocked. Open app settings to allow access when you are ready.');
-      } else if (result === 'unsupported') {
-        setError('SMS capture is available on Android only.');
-      } else {
-        setError('SMS access was not granted. You can enable it later in Android settings.');
-      }
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Could not request SMS permission.';
-      setError(message);
-      showError(message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const openSettings = async () => {
-    try {
-      await openSmsPermissionSettings();
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Could not open system settings.';
-      setError(message);
-      showError(message);
-    }
-  };
-
-  const selectMonth = (month: string) => {
-    setSelectedMonth(month);
-    setExpandedMonths((months) => new Set(months).add(month));
-  };
-
   const toggleMonth = (month: string) => {
     setExpandedMonths((months) => {
       const next = new Set(months);
@@ -280,50 +184,11 @@ export default function SmsCaptureScreen() {
         </View>
         <AppText variant="title">Private by design</AppText>
         <AppText variant="body" color={colors.textSoft}>
-          With your permission, Ledger checks messages only from known bank and UPI senders when you tap scan. It parses transaction details on this phone; message text is never saved or uploaded. You review every suggestion before it becomes an entry. There is no background scanning.
+          SMS / UPI transaction scanning is temporarily paused while we address download issues. Previously retrieved suggestions remain available below.
         </AppText>
-        <AppText variant="caption" color={colors.muted}>
-          SMS access is restricted by Google Play policy. This feature is intended for a direct APK / development build and may not be approved for Play distribution.
-        </AppText>
-        <View style={{ gap: 7 }}>
-          <AppText variant="label" color={colors.muted}>RETRIEVE TRANSACTIONS FROM</AppText>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Choose message month, currently ${fullMonth(selectedMonth)}`}
-            accessibilityState={{ disabled: busy !== null }}
-            disabled={busy !== null}
-            onPress={() => setMonthPickerVisible(true)}
-            style={{ minHeight: 56, borderRadius: 14, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.canvas, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: busy !== null ? 0.6 : 1 }}
-          >
-            <Feather name="calendar" size={18} color={colors.primary} />
-            <AppText variant="subheading" style={{ flex: 1 }}>{fullMonth(selectedMonth)}</AppText>
-            <Feather name="chevron-down" size={18} color={colors.muted} />
-          </Pressable>
-          <AppText variant="caption" color={colors.muted}>Choose a month to scan only messages received during that month.</AppText>
-        </View>
-        {Platform.OS !== 'android' || !isSmsCaptureNativeAvailable ? (
-          <AppText variant="caption" color={colors.expense}>
-            Android development build required. This feature is not available in Expo Go.
-          </AppText>
-        ) : null}
-        {permissionGranted ? (
-          <Button
-            label={`Scan ${fullMonth(selectedMonth)} messages`}
-            loading={busy === 'scan'}
-            disabled={busy !== null}
-            onPress={() => { setEnabled(true); void scan(); }}
-          />
-        ) : (
-          <Button label="Continue to SMS permission" loading={busy === 'permission'} disabled={busy !== null} onPress={() => { void enableCapture(); }} />
-        )}
-        {error ? <AppText variant="caption" color={colors.expense}>{error}</AppText> : null}
-        {permissionGranted && enabled && lastScannedAt ? (
+        {lastScannedAt ? (
           <AppText variant="caption" color={colors.muted}>Last scanned {new Date(lastScannedAt).toLocaleString()}</AppText>
         ) : null}
-        {permissionGranted && enabled ? (
-          <Button label="Turn off SMS capture" variant="outline" onPress={() => setEnabled(false)} />
-        ) : null}
-        {error.includes('blocked') ? <Button label="Open app settings" variant="outline" onPress={() => { void openSettings(); }} /> : null}
       </Card>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 }}>
@@ -333,7 +198,6 @@ export default function SmsCaptureScreen() {
             {suggestions.length} {suggestions.length === 1 ? 'transaction' : 'transactions'} across {monthGroups.length} {monthGroups.length === 1 ? 'month' : 'months'}
           </AppText>
         </View>
-        {busy === 'scan' ? <ActivityIndicator color={colors.primary} /> : null}
       </View>
 
       {monthGroups.length ? monthGroups.map(([month, items]) => {
@@ -370,18 +234,10 @@ export default function SmsCaptureScreen() {
           <Feather name="inbox" size={28} color={colors.muted} />
           <AppText variant="label">No suggestions yet</AppText>
           <AppText variant="caption" color={colors.muted} style={{ textAlign: 'center' }}>
-            Select a month above and scan to find eligible bank and UPI transactions.
+            No previously retrieved SMS / UPI suggestions are saved.
           </AppText>
         </Card>
       )}
-      <MonthMenu
-        visible={monthPickerVisible}
-        month={selectedMonth}
-        onChange={selectMonth}
-        onClose={() => setMonthPickerVisible(false)}
-        minMonth={shiftMonth(currentMonth, -36)}
-        maxMonth={currentMonth}
-      />
     </Screen>
   );
 }
