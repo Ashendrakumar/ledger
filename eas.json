@@ -7,7 +7,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://ledger-8ilr.onrender.com"
+        "EXPO_PUBLIC_API_BASE_URL": "https://ledger-8ilr.onrender.com"
       },
       "channel": "development"
     },
@@ -16,7 +16,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://ledger-8ilr.onrender.com"
+        "EXPO_PUBLIC_API_BASE_URL": "https://ledger-8ilr.onrender.com"
       },
       "channel": "preview"
     },
@@ -25,7 +25,7 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://ledger-8ilr.onrender.com"
+        "EXPO_PUBLIC_API_BASE_URL": "https://ledger-8ilr.onrender.com"
       },
       "channel": "production"
     }
