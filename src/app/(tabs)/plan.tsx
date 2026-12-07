@@ -119,12 +119,19 @@ export default function Budget() {
   };
   return (
     <>
-      <Screen refreshable topPadding={0} header={<ScreenHeader title="Budget" month={month} onMonthChange={setMonth} />} contentContainerStyle={{ gap: 12 }}>
-
-      <EntryViewTabs
-        value={accumulated ? 'accumulated' : 'list'}
-        onChange={(value) => setAccumulated(value === 'accumulated')}
-      />
+      <Screen
+        refreshable
+        fixedHeader={
+          <>
+            <ScreenHeader title="Budget" month={month} onMonthChange={setMonth} />
+            <EntryViewTabs
+              value={accumulated ? 'accumulated' : 'list'}
+              onChange={(value) => setAccumulated(value === 'accumulated')}
+            />
+          </>
+        }
+        contentContainerStyle={{ gap: 12 }}
+      >
 
       {accumulated ? (
         <AccumulatedSummaryCard

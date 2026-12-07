@@ -246,7 +246,19 @@ export default function Activity() {
     setCollapsed((state) => ({ ...state, [type]: !state[type] }));
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+        <View style={{ paddingTop: insets.top, paddingHorizontal: 16, paddingBottom: 12, gap: 12 }}>
+          <ScreenHeader
+            title="Activity"
+            month={month}
+            onMonthChange={setMonth}
+          />
+          <EntryViewTabs
+            value={accumulated ? "accumulated" : "list"}
+            onChange={(value) => setAccumulated(value === "accumulated")}
+          />
+        </View>
       <FlatList
+          style={{ flex: 1 }}
         data={rows}
         refreshControl={
           canRefresh && Platform.OS !== "web" ? (
@@ -264,20 +276,7 @@ export default function Activity() {
         updateCellsBatchingPeriod={40}
         windowSize={9}
         ListHeaderComponent={
-          <View
-            style={{ paddingTop: insets.top, gap: 12, paddingBottom: 8 }}
-          >
-            <ScreenHeader
-              title="Activity"
-              month={month}
-              onMonthChange={setMonth}
-            />
-
-            <EntryViewTabs
-              value={accumulated ? "accumulated" : "list"}
-              onChange={(value) => setAccumulated(value === "accumulated")}
-            />
-
+          <View style={{ gap: 12, paddingBottom: 8 }}>
             {accumulated ? (
               <AccumulatedSummaryCard
                 metrics={SECTIONS.map((section) => {
