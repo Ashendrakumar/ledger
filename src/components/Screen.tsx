@@ -7,6 +7,7 @@ import { useDataRefresh } from '@/hooks/useDataRefresh';
 type Props = ScrollViewProps & {
   tabBar?: boolean;
   refreshable?: boolean;
+  topPadding?: number;
   /** When provided, rendered as the first section of the scrollable content (not fixed while scrolling). */
   header?: ReactNode;
 };
@@ -16,6 +17,7 @@ export function Screen({
   children,
   tabBar = true,
   refreshable = false,
+  topPadding = 12,
   header,
   onScroll,
   scrollEventThrottle,
@@ -34,7 +36,7 @@ export function Screen({
     />
   ) : providedRefreshControl;
 
-  const basePaddingTop = insets.top + 12;
+  const basePaddingTop = insets.top + topPadding;
   const basePaddingBottom = (tabBar ? 120 : 24) + insets.bottom;
 
   return (

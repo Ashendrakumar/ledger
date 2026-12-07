@@ -10,6 +10,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { typeStyle } from "@/components/EntryRow";
 import { EntrySectionHeader } from "@/components/EntrySectionHeader";
 import { EntryListControls } from "@/components/EntryListControls";
+import { EntryViewTabs } from "@/components/EntryViewTabs";
 import { EntryCardRow } from "@/components/EntryCardRow";
 import { AccumulatedEntryRow } from "@/components/AccumulatedEntryRow";
 import { AccumulatedSummaryCard } from "@/components/AccumulatedSummaryCard";
@@ -75,7 +76,7 @@ export default function Activity() {
     saving: true,
     emi: true,
   });
-  const [accumulated, setAccumulated] = useState(false);
+  const [accumulated, setAccumulated] = useState(true);
   const normalizedQuery = q.trim().toLowerCase();
   const amountQuery = normalizedQuery.replace(/\D/g, "");
   const amountSearch =
@@ -243,11 +244,6 @@ export default function Activity() {
   );
   const toggleSection = (type: EntryType | "emi") =>
     setCollapsed((state) => ({ ...state, [type]: !state[type] }));
-  const showAccumulated = () => {
-    setQ("");
-    setFilter("all");
-    setAccumulated(true);
-  };
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <FlatList
@@ -269,14 +265,17 @@ export default function Activity() {
         windowSize={9}
         ListHeaderComponent={
           <View
-            style={{ paddingTop: insets.top + 12, gap: 12, paddingBottom: 8 }}
+            style={{ paddingTop: insets.top, gap: 12, paddingBottom: 8 }}
           >
             <ScreenHeader
               title="Activity"
-              back={accumulated}
-              onBackPress={() => setAccumulated(false)}
               month={month}
               onMonthChange={setMonth}
+            />
+
+            <EntryViewTabs
+              value={accumulated ? "accumulated" : "list"}
+              onChange={(value) => setAccumulated(value === "accumulated")}
             />
 
             {accumulated ? (
@@ -302,8 +301,6 @@ export default function Activity() {
                 onQueryChange={setQ}
                 filter={filter}
                 onFilterChange={setFilter}
-                accumulated={false}
-                onToggleAccumulated={showAccumulated}
               />
             ) : null}
             {!accumulated ? (

@@ -11,6 +11,7 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Money } from '@/components/ui/Money';
 import { EntrySectionHeader } from '@/components/EntrySectionHeader';
 import { EntryListControls } from '@/components/EntryListControls';
+import { EntryViewTabs } from '@/components/EntryViewTabs';
 import { EntryCardRow } from '@/components/EntryCardRow';
 import { AccumulatedEntryRow } from '@/components/AccumulatedEntryRow';
 import { AccumulatedSummaryCard } from '@/components/AccumulatedSummaryCard';
@@ -46,7 +47,7 @@ export default function Budget() {
   });
   const [filter, setFilter] = useState<EntryFilter>('all');
   const [query, setQuery] = useState('');
-  const [accumulated, setAccumulated] = useState(false);
+  const [accumulated, setAccumulated] = useState(true);
   const toggle = (key: string) => setCollapsed((s) => ({ ...s, [key]: !s[key] }));
 
   const planned = useMemo(() => inMonth(entries, month, 'planned'), [entries, month]);
@@ -102,11 +103,6 @@ export default function Budget() {
     />
   );
 
-  const showAccumulated = () => {
-    setQuery('');
-    setFilter('all');
-    setAccumulated(true);
-  };
   const buildSuggestedPlan = () => {
     if (previousIncomePaise <= 0) return;
     const incomeRows = previousIncome.map((entry) => ({
@@ -123,7 +119,12 @@ export default function Budget() {
   };
   return (
     <>
-      <Screen refreshable header={<ScreenHeader title="Budget" back={accumulated} onBackPress={() => setAccumulated(false)} month={month} onMonthChange={setMonth} />} contentContainerStyle={{ gap: 12 }}>
+      <Screen refreshable topPadding={0} header={<ScreenHeader title="Budget" month={month} onMonthChange={setMonth} />} contentContainerStyle={{ gap: 12 }}>
+
+      <EntryViewTabs
+        value={accumulated ? 'accumulated' : 'list'}
+        onChange={(value) => setAccumulated(value === 'accumulated')}
+      />
 
       {accumulated ? (
         <AccumulatedSummaryCard
@@ -145,8 +146,6 @@ export default function Budget() {
           onQueryChange={setQuery}
           filter={filter}
           onFilterChange={setFilter}
-          accumulated={false}
-          onToggleAccumulated={showAccumulated}
         />
       ) : null}
       {!accumulated ? <EntryListSummary label={summaryLabel} count={filteredPlanned.length} totalPaise={summaryTotal} /> : null}
