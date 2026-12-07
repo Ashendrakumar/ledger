@@ -6,6 +6,7 @@ import { useGoals } from '@/store/goals';
 import { useLoans } from '@/store/loans';
 import { useSmsCapture, type SmsCaptureState } from '@/store/smsCapture';
 import { useCategories } from '@/store/categories';
+import { useEntrySync } from '@/store/entrySync';
 import { categoryKey, type CategoryDefinition } from './categories';
 import { GUEST_USER_ID, isLocalOnlyUserId } from './appMode';
 
@@ -236,18 +237,27 @@ async function readOutbox(userId: string): Promise<Change[]> {
   }
 }
 
-let outboxWrite = Promise.resolve();
+let outboxWrite: Promise<void> = Promise.resolve();
+function updateOutbox(userId: string, update: (changes: Change[]) => Change[]) {
+  const operation = outboxWrite.catch(() => {}).then(async () => {
+    const changes = update(await readOutbox(userId));
+    await AsyncStorage.setItem(outboxKey(userId), JSON.stringify(changes));
+    return changes;
+  });
+  outboxWrite = operation.then(() => undefined, () => undefined);
+  return operation;
+}
+
 async function enqueue(userId: string, resource: Resource, record: DomainRecord, deleted = false) {
   const id = record.id;
   const data = deleted ? undefined : payloadFor(resource, record);
   const next: Change = { opId: makeOpId(), resource, id, deleted, queuedAt: new Date().toISOString(), ...(data ? { data } : {}) };
-  outboxWrite = outboxWrite.catch(() => {}).then(async () => {
-    const changes = await readOutbox(userId);
+  await updateOutbox(userId, (changes) => {
     const remaining = changes.filter((change) => !(change.resource === resource && change.id === id));
     remaining.push(next);
-    await AsyncStorage.setItem(outboxKey(userId), JSON.stringify(remaining));
+    return remaining;
   });
-  await outboxWrite;
+  if (resource === 'entries') useEntrySync.getState().markPending(userId, id);
 }
 
 function orderChange(a: Change, b: Change) {
@@ -288,9 +298,10 @@ function replaceById<T extends { id: string }>(rows: T[], value: T): T[] {
 }
 
 async function acknowledgeChange(userId: string, change: Change) {
-  const changes = await readOutbox(userId);
-  const remaining = changes.filter((item) => item.opId !== change.opId);
-  await AsyncStorage.setItem(outboxKey(userId), JSON.stringify(remaining));
+  const remaining = await updateOutbox(userId, (changes) => changes.filter((item) => item.opId !== change.opId));
+  if (change.resource === 'entries' && !remaining.some((item) => item.resource === 'entries' && item.id === change.id)) {
+    useEntrySync.getState().markSynced(userId, change.id);
+  }
 }
 
 function syncRequest<T>(userId: string, path: string, options: RequestInit = {}) {
@@ -503,6 +514,12 @@ export function startDataSync(userId: string): Promise<() => void> {
     if (generation !== myGeneration) return () => {};
     const activation = await activateAccount(userId);
     if (generation !== myGeneration) return () => {};
+    const pending = await readOutbox(userId);
+    if (generation !== myGeneration) return () => {};
+    useEntrySync.getState().setPendingEntryIds(
+      userId,
+      pending.filter((change) => change.resource === 'entries').map((change) => change.id),
+    );
     activeUserId = userId;
     const controller = new AbortController();
     accountControllers.set(userId, controller);
@@ -568,5 +585,6 @@ export async function refreshDataSync(userId: string): Promise<void> {
 
 export async function clearAccountDataCache(userId: string) {
   await AsyncStorage.multiRemove([outboxKey(userId), cacheKey(userId), cursorKey(userId), bootstrapKey(userId)]);
+  useEntrySync.getState().clearUser(userId);
   if (await AsyncStorage.getItem(ownerKey) === userId) await AsyncStorage.removeItem(ownerKey);
 }
