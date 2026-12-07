@@ -14,6 +14,7 @@ const app = Fastify({
   trustProxy: config.TRUST_PROXY,
   genReqId: (request) => request.headers['x-request-id']?.toString().slice(0, 100) || randomUUID(),
   logger: { redact: ['req.headers.authorization', 'req.body.code', 'req.body.refreshToken'] },
+  disableRequestLogging: true,
   bodyLimit: 32 * 1024,
 });
 await app.register(cors, {

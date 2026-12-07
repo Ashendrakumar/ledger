@@ -201,7 +201,7 @@ export default function Login() {
         ) : null}
       </View>
 
-      {step === "email" ? (
+      {/* {step === "email" ? (
         <View
           style={{
             width: "100%",
@@ -220,18 +220,12 @@ export default function Login() {
           </AppText>
           <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
         </View>
-      ) : null}
+      ) : null} */}
 
       <View
         style={{
           width: "100%",
-          maxWidth: 440,
           alignSelf: "center",
-          backgroundColor: colors.card,
-          borderRadius: radius.card,
-          borderWidth: 1,
-          borderColor: colors.border,
-          padding: 20,
           gap: 16,
         }}
       >
