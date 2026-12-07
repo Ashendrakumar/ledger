@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Alert, Pressable, View, FlatList } from "react-native";
+import { Alert, Pressable, View, FlatList, Platform, RefreshControl } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { SwipableRow } from "@/components/SwipableRow";
@@ -25,6 +25,7 @@ import { formatINR } from "@/lib/money";
 import { matchesEntryFilter, total, type EntryFilter } from "@/lib/selectors";
 import { todayISO } from "@/lib/dates";
 import type { Entry, EntryType } from "@/types";
+import { useDataRefresh } from "@/hooks/useDataRefresh";
 
 const SECTIONS: { type: EntryType; title: string }[] = [
   { type: "income", title: "Income" },
@@ -59,6 +60,7 @@ type Row =
 
 export default function Activity() {
   const insets = useSafeAreaInsets();
+  const { canRefresh, refreshing, onRefresh } = useDataRefresh();
   const { entries, remove } = useEntries();
   const loans = useLoans((state) => state.loans);
   const payments = useLoans((state) => state.payments);
@@ -250,6 +252,16 @@ export default function Activity() {
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <FlatList
         data={rows}
+        refreshControl={
+          canRefresh && Platform.OS !== "web" ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          ) : undefined
+        }
         keyExtractor={(r) => r.key}
         initialNumToRender={8}
         maxToRenderPerBatch={8}

@@ -150,6 +150,7 @@ export function CategoryManager({ onboarding = false, onNext }: Props) {
     <View style={{ flex: 1 }}>
       <Screen
         tabBar={false}
+        refreshable={!onboarding}
         contentContainerStyle={onboarding ? { paddingBottom: Math.max(insets.bottom, 16) + 82 } : undefined}
         header={
           <ScreenHeader

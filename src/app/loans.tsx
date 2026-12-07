@@ -199,6 +199,7 @@ export default function Loans() {
   return (
     <Screen
       tabBar={false}
+      refreshable
       header={
         <ScreenHeader
           title="Loans & EMI"

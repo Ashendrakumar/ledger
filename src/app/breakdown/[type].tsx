@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { colors } from '@/theme';
@@ -16,6 +16,7 @@ import { iconFor } from '@/lib/categories';
 import { fullMonth } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 import type { EntryType } from '@/types';
+import { useDataRefresh } from '@/hooks/useDataRefresh';
 
 const TITLES: Record<EntryType, string> = { expense: 'Expenses', income: 'Income', saving: 'Savings' };
 
@@ -24,6 +25,7 @@ export default function Breakdown() {
   const type = (['expense', 'income', 'saving'].includes(raw) ? raw : 'expense') as EntryType;
   const entries = useEntries((s) => s.entries);
   const month = useUi((s) => s.month);
+  const { canRefresh, refreshing, onRefresh } = useDataRefresh();
   const s = typeStyle(type);
 
   const rows = useMemo(() => byCategory(entries, month, type), [entries, month, type]);
@@ -51,7 +53,20 @@ export default function Breakdown() {
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 1 }}>
+      <ScrollView
+        refreshControl={
+          canRefresh && Platform.OS !== 'web' ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          ) : undefined
+        }
+        showsVerticalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 1 }}
+      >
         {rows.length === 0 ? <AppText color={colors.muted} style={{ paddingVertical: 20 }}>Nothing recorded for this month.</AppText> : null}
         {rows.map((r) => {
           // Expenses and savings are "over" when actual exceeds plan; income is "short" when it falls under.

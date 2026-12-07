@@ -45,7 +45,7 @@ export default function LoanDetail() {
 
   if (!loan || !ov) {
     return (
-      <Screen tabBar={false} header={<ScreenHeader title="Loan" back />}>
+      <Screen tabBar={false} refreshable header={<ScreenHeader title="Loan" back />}>
         <AppText color={colors.muted}>Loan not found.</AppText>
       </Screen>
     );
@@ -79,6 +79,7 @@ export default function LoanDetail() {
     <View style={{ flex: 1 }}>
     <Screen
       tabBar={false}
+      refreshable
       header={<ScreenHeader title={loan.name} back subtitle={`${loan.annualRatePct}% p.a. · ${loan.tenureMonths} months`} right={<Button variant="outline" label="Edit" height={40} onPress={() => router.push({ pathname: '/loan-new', params: { id: loan.id } })} style={{ paddingHorizontal: 16, borderRadius: 20 }} />} />}
     >
 

@@ -128,7 +128,7 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <Screen header={header}>
+      <Screen refreshable header={header}>
       <ScrollView
         horizontal
         nestedScrollEnabled

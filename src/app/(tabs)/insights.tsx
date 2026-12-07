@@ -98,7 +98,7 @@ export default function Insights() {
 
   return (
     <>
-      <Screen header={header}>
+      <Screen refreshable header={header}>
       <Card style={{ gap: 14 }}>
         <AppText variant="subheading">Quick takeaways</AppText>
         <QuickInsightRow

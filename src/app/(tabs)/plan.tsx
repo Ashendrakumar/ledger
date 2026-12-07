@@ -123,7 +123,7 @@ export default function Budget() {
   };
   return (
     <>
-      <Screen header={<ScreenHeader title="Budget" back={accumulated} onBackPress={() => setAccumulated(false)} month={month} onMonthChange={setMonth} />} contentContainerStyle={{ gap: 12 }}>
+      <Screen refreshable header={<ScreenHeader title="Budget" back={accumulated} onBackPress={() => setAccumulated(false)} month={month} onMonthChange={setMonth} />} contentContainerStyle={{ gap: 12 }}>
 
       {accumulated ? (
         <AccumulatedSummaryCard

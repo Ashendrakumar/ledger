@@ -36,7 +36,7 @@ export default function LoanSchedule() {
 
   if (!loan || !ov) {
     return (
-      <Screen tabBar={false} header={<ScreenHeader title="Payments & schedule" back />}>
+      <Screen tabBar={false} refreshable header={<ScreenHeader title="Payments & schedule" back />}>
         <AppText color={colors.muted}>Loan not found.</AppText>
       </Screen>
     );
@@ -52,6 +52,7 @@ export default function LoanSchedule() {
     <View style={{ flex: 1 }}>
       <Screen
         tabBar={false}
+        refreshable
         header={<ScreenHeader title="Payments & schedule" back subtitle={`${loan.name} · ${loanPayments.length} payment${loanPayments.length === 1 ? '' : 's'}`} />}
       >
         <Segmented

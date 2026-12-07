@@ -8,13 +8,13 @@ import { AuditEventModel, AuthChallengeModel, AuthRateLimitModel, EntryModel, Go
 import { revokeRefreshToken, rotateRefreshToken, sendEmailCode, verifyAccessToken, verifyEmailCode } from './auth.js';
 import { registerResourceRoutes } from './resources.js';
 import { registerSyncRoutes } from './sync.js';
+import { logValidationFailure } from './validationDebug.js';
 
 const allowedOrigins = new Set(config.WEB_ORIGIN.split(',').map((x) => x.trim()).filter(Boolean));
 const app = Fastify({
   trustProxy: config.TRUST_PROXY,
   genReqId: (request) => request.headers['x-request-id']?.toString().slice(0, 100) || randomUUID(),
   logger: { redact: ['req.headers.authorization', 'req.body.code', 'req.body.refreshToken'] },
-  disableRequestLogging: true,
   bodyLimit: 32 * 1024,
 });
 await app.register(cors, {
@@ -39,9 +39,12 @@ const verifyBody = emailBody.extend({ code: z.string().regex(/^\d{6}$/) });
 const refreshBody = z.object({ refreshToken: z.string().min(40).max(200) });
 
 app.setErrorHandler((error, request, reply) => {
+  if (error instanceof z.ZodError) {
+    logValidationFailure(request, error.issues);
+    return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Request data is invalid.' } });
+  }
   request.log.error({ err: error }, 'request failed');
   if (error instanceof Error && error.message === 'Origin is not allowed') return reply.code(403).send({ error: { code: 'ORIGIN_NOT_ALLOWED', message: 'Request origin is not allowed.' } });
-  if (error instanceof z.ZodError) return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Request data is invalid.' } });
   return reply.code(500).send({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong.' } });
 });
 

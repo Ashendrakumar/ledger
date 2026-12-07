@@ -181,7 +181,7 @@ export default function Settings() {
   );
 
   return (
-    <Screen tabBar={false} header={<ScreenHeader title="Settings" back />}>
+    <Screen tabBar={false} refreshable header={<ScreenHeader title="Settings" back />}>
       <MonthMenu visible={monthMenu} month={month} onChange={setMonth} onClose={() => setMonthMenu(false)} />
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.ink, borderRadius: 22, padding: 14 }}>

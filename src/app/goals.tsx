@@ -109,6 +109,7 @@ export default function Goals() {
   return (
     <Screen
       tabBar={false}
+      refreshable
       header={
         <ScreenHeader
           title="Goals"

@@ -62,11 +62,12 @@ let generation = 0;
 let activeUserId: string | null = null;
 const accountControllers = new Map<string, AbortController>();
 let suppressStoreEvents = false;
-let cycleInFlight: Promise<void> | null = null;
+let cycleInFlight: Promise<Error | null> | null = null;
 let cycleInFlightUserId: string | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let activeCleanup: (() => void) | null = null;
 let retryCount = 0;
+let startupInFlight: { userId: string; promise: Promise<void> } | null = null;
 
 function makeOpId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -306,8 +307,11 @@ async function syncChange(userId: string, change: Change) {
     }
     return;
   }
+  const payload = { ...(change.data ?? {}) };
+  if (change.resource === 'entries') delete payload.smsCapture;
+  if (change.resource === 'loans') delete payload.emiPaise;
   try {
-    await syncRequest(userId, `/${change.resource}`, { method: 'POST', body: JSON.stringify(change.data) });
+    await syncRequest(userId, `/${change.resource}`, { method: 'POST', body: JSON.stringify(payload) });
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 409 || error.code !== 'CLIENT_ID_CONFLICT') throw error;
     const response = await syncRequest<{ data: RemoteRecord }>(userId, base);
@@ -317,7 +321,7 @@ async function syncChange(userId: string, change: Change) {
       await applyOneRemote(change.resource, remote);
       return;
     }
-    const { clientId: _clientId, ...fields } = change.data ?? {};
+    const { clientId: _clientId, ...fields } = payload;
     await syncRequest(userId, base, {
       method: 'PATCH',
       headers: { 'If-Match': new Date(remoteUpdatedAt).toISOString() },
@@ -436,12 +440,12 @@ function scheduleRetry(userId: string) {
   }, delay);
 }
 
-function runSyncCycle(userId: string): Promise<void> {
+function runSyncCycle(userId: string): Promise<Error | null> {
   if (cycleInFlight) {
     if (cycleInFlightUserId === userId) return cycleInFlight;
-    return cycleInFlight.catch(() => {}).then(() => runSyncCycle(userId));
+    return cycleInFlight.then(() => runSyncCycle(userId));
   }
-  if (activeUserId !== userId) return Promise.resolve();
+  if (activeUserId !== userId) return Promise.resolve(null);
   cycleInFlightUserId = userId;
   cycleInFlight = (async () => {
     try {
@@ -454,9 +458,11 @@ function runSyncCycle(userId: string): Promise<void> {
       }
       await applyDelta(userId);
       retryCount = 0;
-    } catch {
+      return null;
+    } catch (error) {
       // Preserve local edits and their outbox entries. Retry with capped backoff.
       scheduleRetry(userId);
+      return error instanceof Error ? error : new Error('Could not sync data.');
     }
   })().finally(() => { cycleInFlight = null; cycleInFlightUserId = null; });
   return cycleInFlight;
@@ -484,56 +490,80 @@ function observeStore<S, T extends { id: string }>(resource: Resource, select: (
   });
 }
 
-export async function startDataSync(userId: string): Promise<() => void> {
-  if (isLocalOnlyUserId(userId)) return () => {};
+export function startDataSync(userId: string): Promise<() => void> {
+  if (isLocalOnlyUserId(userId)) return Promise.resolve(() => {});
   activeCleanup?.();
   activeCleanup = null;
   const myGeneration = ++generation;
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   activeUserId = null;
-  await waitForStoreHydration();
-  if (generation !== myGeneration) return () => {};
-  const activation = await activateAccount(userId);
-  if (generation !== myGeneration) return () => {};
-  activeUserId = userId;
-  const controller = new AbortController();
-  accountControllers.set(userId, controller);
-  const unsubscribers = [
-    observeStore('entries', (state) => state.entries, useEntries.subscribe),
-    observeStore('goals', (state) => state.goals, useGoals.subscribe),
-    observeStore('loans', (state) => state.loans, useLoans.subscribe),
-    observeStore('loan-payments', (state) => state.payments, useLoans.subscribe),
-  ];
-  if (activation.guestSnapshot || activation.shouldMigrate) {
-    const initialSnapshot = activation.guestSnapshot ?? currentSnapshot();
-    void enqueueSnapshot(userId, initialSnapshot, () => generation === myGeneration)
-      .then(() => generation === myGeneration ? runSyncCycle(userId) : undefined)
-      .catch(() => scheduleRetry(userId));
-  } else {
-    void runSyncCycle(userId);
-  }
-  const timer = setInterval(() => {
-    if (activeUserId === userId) void runSyncCycle(userId);
-  }, 60_000);
-  const cleanup = () => {
-    if (generation !== myGeneration) return;
-    ++generation;
-    activeUserId = null;
-    controller.abort();
-    if (cycleInFlightUserId !== userId) accountControllers.delete(userId);
-    clearInterval(timer);
-    for (const unsubscribe of unsubscribers) unsubscribe();
-    if (retryTimer) clearTimeout(retryTimer);
-    retryTimer = null;
-    if (activeCleanup === cleanup) activeCleanup = null;
-  };
-  activeCleanup = cleanup;
-  return cleanup;
+  const startup = (async () => {
+    await waitForStoreHydration();
+    if (generation !== myGeneration) return () => {};
+    const activation = await activateAccount(userId);
+    if (generation !== myGeneration) return () => {};
+    activeUserId = userId;
+    const controller = new AbortController();
+    accountControllers.set(userId, controller);
+    const unsubscribers = [
+      observeStore('entries', (state) => state.entries, useEntries.subscribe),
+      observeStore('goals', (state) => state.goals, useGoals.subscribe),
+      observeStore('loans', (state) => state.loans, useLoans.subscribe),
+      observeStore('loan-payments', (state) => state.payments, useLoans.subscribe),
+    ];
+    if (activation.guestSnapshot || activation.shouldMigrate) {
+      const initialSnapshot = activation.guestSnapshot ?? currentSnapshot();
+      void enqueueSnapshot(userId, initialSnapshot, () => generation === myGeneration)
+        .then(() => generation === myGeneration ? runSyncCycle(userId) : undefined)
+        .catch(() => scheduleRetry(userId));
+    } else {
+      void runSyncCycle(userId);
+    }
+    const timer = setInterval(() => {
+      if (activeUserId === userId) void runSyncCycle(userId);
+    }, 60_000);
+    const cleanup = () => {
+      if (generation !== myGeneration) return;
+      ++generation;
+      activeUserId = null;
+      controller.abort();
+      if (cycleInFlightUserId !== userId) accountControllers.delete(userId);
+      clearInterval(timer);
+      for (const unsubscribe of unsubscribers) unsubscribe();
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      if (activeCleanup === cleanup) activeCleanup = null;
+    };
+    activeCleanup = cleanup;
+    return cleanup;
+  })();
+  const readiness = startup.then(() => undefined, () => undefined);
+  startupInFlight = { userId, promise: readiness };
+  return startup.then(
+    (cleanup) => {
+      if (startupInFlight?.promise === readiness) startupInFlight = null;
+      return cleanup;
+    },
+    (error: unknown) => {
+      if (startupInFlight?.promise === readiness) startupInFlight = null;
+      throw error;
+    },
+  );
 }
 
 export function stopDataSync() {
   activeCleanup?.();
+}
+
+export async function refreshDataSync(userId: string): Promise<void> {
+  if (isLocalOnlyUserId(userId)) return;
+  if (activeUserId !== userId && startupInFlight?.userId === userId) {
+    await startupInFlight.promise;
+  }
+  if (activeUserId !== userId) throw new Error('Sync is not ready yet. Please try again.');
+  const error = await runSyncCycle(userId);
+  if (error) throw error;
 }
 
 export async function clearAccountDataCache(userId: string) {

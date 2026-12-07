@@ -177,7 +177,7 @@ export default function SmsCaptureScreen() {
   };
 
   return (
-    <Screen tabBar={false} header={<ScreenHeader title="SMS / UPI capture" back />}>
+    <Screen tabBar={false} refreshable header={<ScreenHeader title="SMS / UPI capture" back />}>
       <Card style={{ gap: 12 }}>
         <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.mint }}>
           <Feather name="shield" size={22} color={colors.primary} />
