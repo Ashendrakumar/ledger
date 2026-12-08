@@ -111,7 +111,6 @@ export default function RootLayout() {
         <StatusBar style={isDark() ? 'light' : 'dark'} />
         <ToastProvider>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
-          <DebugApiPanel />
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="(auth)" />
           </Stack.Protected>
@@ -143,6 +142,7 @@ export default function RootLayout() {
             </Stack.Protected>
           </Stack.Protected>
         </Stack>
+        <DebugApiPanel />
         <AppLockGate />
         </ToastProvider>
       </SafeAreaProvider>

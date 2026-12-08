@@ -26,6 +26,7 @@ export function DebugApiPanel() {
     'EXPO_PUBLIC_API_BASE_URL': RAW_ENV === undefined ? '❌ undefined (not set in this build)' : `"${RAW_ENV}"`,
     'Using local fallback?': RAW_ENV?.trim() ? 'No' : '⚠️ YES – this will not work on a real phone',
     'Request example': `${API_BASE}/api/v1/auth/email/send`,
+    'Health check': `${API_BASE}/api/v1/health`,
     'Platform': `${Platform.OS} ${Platform.Version}`,
     '__DEV__': String(__DEV__),
     'Execution env': String(Constants.executionEnvironment),
@@ -42,10 +43,14 @@ export function DebugApiPanel() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      // Any HTTP response (even 404) means the server is reachable.
-      const res = await fetch(API_BASE, { signal: controller.signal });
+      const res = await fetch(`${API_BASE}/api/v1/health`, { signal: controller.signal });
       const text = await res.text().catch(() => '');
-      setPing({ state: 'ok', status: res.status, ms: Date.now() - started, body: text.slice(0, 200) });
+      const ms = Date.now() - started;
+      if (res.ok) {
+        setPing({ state: 'ok', status: res.status, ms, body: text.slice(0, 200) });
+      } else {
+        setPing({ state: 'error', ms, message: `HTTP ${res.status}: ${text.slice(0, 200) || res.statusText}` });
+      }
     } catch (e: any) {
       const message = e?.name === 'AbortError' ? `Timed out after ${TIMEOUT_MS / 1000}s` : String(e?.message ?? e);
       setPing({ state: 'error', ms: Date.now() - started, message });
@@ -87,13 +92,13 @@ export function DebugApiPanel() {
         {ping.state === 'loading' && <Text style={styles.row}>⏳ Contacting server… (may take up to a minute if it is asleep)</Text>}
         {ping.state === 'ok' && (
           <Text style={styles.row} selectable>
-            ✅ Reached server: HTTP {ping.status} in {(ping.ms / 1000).toFixed(1)}s{'\n'}
+            ✅ Backend healthy: HTTP {ping.status} in {(ping.ms / 1000).toFixed(1)}s{'\n'}
             {ping.body ? `Body: ${ping.body}` : ''}
           </Text>
         )}
         {ping.state === 'error' && (
           <Text style={[styles.row, { color: '#ff8a80' }]} selectable>
-            ❌ Could not reach server after {(ping.ms / 1000).toFixed(1)}s{'\n'}Error: {ping.message}
+            ❌ Health check failed after {(ping.ms / 1000).toFixed(1)}s{'\n'}Error: {ping.message}
           </Text>
         )}
       </ScrollView>
