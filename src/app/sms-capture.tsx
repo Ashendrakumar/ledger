@@ -1,14 +1,18 @@
-import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Platform, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Screen } from '@/components/Screen';
 import { AppText } from '@/components/ui/AppText';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Money } from '@/components/ui/Money';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { fullMonth } from '@/lib/dates';
+import { fullMonth, monthKey } from '@/lib/dates';
+import { openSmsPermissionSettings, requestSmsReadPermission, scanBankMessages } from '@/lib/smsCaptureNative';
+import { useToast } from '@/components/ui/Toast';
 import { useEntries } from '@/store/entries';
+import { useLoans } from '@/store/loans';
 import { useSmsCapture, type SmsSuggestion } from '@/store/smsCapture';
 import { colors } from '@/theme';
 import type { SmsCapture } from '@/types';
@@ -117,7 +121,12 @@ function SuggestionCard({ item, onAdd }: { item: SmsSuggestion; onAdd: (suggesti
 export default function SmsCaptureScreen() {
   const suggestions = useSmsCapture((state) => state.suggestions);
   const setEnabled = useSmsCapture((state) => state.setEnabled);
+  const addSuggestions = useSmsCapture((state) => state.addSuggestions);
+  const setLastScannedAt = useSmsCapture((state) => state.setLastScannedAt);
   const lastScannedAt = useSmsCapture((state) => state.lastScannedAt);
+  const { showError } = useToast();
+  const [scanning, setScanning] = useState(false);
+  const [scanSummary, setScanSummary] = useState<string | null>(null);
   const [expandedMonths, setExpandedMonths] = useState<Set<string>>(() => new Set());
   const monthGroups = Array.from(
     suggestions.reduce((groups, item) => {
@@ -131,9 +140,69 @@ export default function SmsCaptureScreen() {
     .sort(([monthA], [monthB]) => monthB.localeCompare(monthA))
     .map(([month, items]) => [month, items.sort((a, b) => b.date.localeCompare(a.date))] as const);
 
-  useEffect(() => {
-    setEnabled(false);
-  }, [setEnabled]);
+  const scanThisMonth = async () => {
+    if (scanning) return;
+    if (Platform.OS !== 'android') {
+      showError('SMS capture is available on Android only.');
+      return;
+    }
+
+    setScanning(true);
+    setScanSummary(null);
+    try {
+      const permission = await requestSmsReadPermission();
+      if (permission === 'unavailable') {
+        showError('SMS capture needs the Ledger Android development build. Install that build and try again.');
+        return;
+      }
+      if (permission === 'unsupported') {
+        showError('SMS capture is available on Android only.');
+        return;
+      }
+      if (permission === 'blocked') {
+        Alert.alert(
+          'SMS permission needed',
+          'Allow SMS access in Android Settings to scan bank transaction alerts.',
+          [
+            { text: 'Not now', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => {
+                void openSmsPermissionSettings().catch(() => showError('Could not open Android Settings.'));
+              },
+            },
+          ],
+        );
+        return;
+      }
+      if (permission === 'denied') {
+        showError('SMS permission is needed to scan bank transaction alerts.');
+        return;
+      }
+
+      const month = monthKey(new Date());
+      const loansState = useLoans.getState();
+      const scanned = await scanBankMessages(
+        useEntries.getState().entries,
+        loansState.loans,
+        loansState.payments,
+        month,
+      );
+      const added = addSuggestions(scanned.map((item) => ({ ...item, scannedMonth: month })));
+      if (added > 0) setExpandedMonths((months) => new Set(months).add(month));
+      setEnabled(true);
+      setLastScannedAt(new Date().toISOString());
+      setScanSummary(
+        added
+          ? `Found ${added} new transaction ${added === 1 ? 'suggestion' : 'suggestions'}. Review below.`
+          : `Scan complete. No new transactions found for ${fullMonth(month)}.`,
+      );
+    } catch (error) {
+      showError(`Could not scan SMS. ${error instanceof Error ? error.message : 'Please try again.'}`);
+    } finally {
+      setScanning(false);
+    }
+  };
 
   const addSuggestion = (item: SmsSuggestion) => {
     if (useSmsCapture.getState().suggestions.find((suggestion) => suggestion.id === item.id)?.status !== 'pending') return;
@@ -182,10 +251,21 @@ export default function SmsCaptureScreen() {
         <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.mint }}>
           <Feather name="shield" size={22} color={colors.primary} />
         </View>
-        <AppText variant="title">Private by design</AppText>
+        <AppText variant="title">Scan bank SMS</AppText>
         <AppText variant="body" color={colors.textSoft}>
-          SMS / UPI transaction scanning is temporarily paused while we address download issues. Previously retrieved suggestions remain available below.
+          Scan only when you choose. Ledger checks this month’s messages from known bank and UPI sender IDs, then parses them on this device. Message text is never saved or uploaded; you review each transaction before adding it.
         </AppText>
+        <Button
+          label="Scan this month"
+          loading={scanning}
+          disabled={scanning}
+          icon={<Feather name="message-square" size={18} color={colors.white} />}
+          onPress={scanThisMonth}
+        />
+        {scanSummary ? <AppText variant="caption" color={colors.primary}>{scanSummary}</AppText> : null}
+        {Platform.OS !== 'android' ? (
+          <AppText variant="caption" color={colors.muted}>SMS scanning is supported on Android only.</AppText>
+        ) : null}
         {lastScannedAt ? (
           <AppText variant="caption" color={colors.muted}>Last scanned {new Date(lastScannedAt).toLocaleString()}</AppText>
         ) : null}

@@ -172,8 +172,8 @@ registerSyncRoutes(app);
 const start = async () => {
   await mongoose.connect(config.MONGODB_URI);
   await Promise.all([
-    AuthChallengeModel.createIndexes(), AuthRateLimitModel.createIndexes(), RefreshSessionModel.createIndexes(), AuditEventModel.createIndexes(),
-    UserModel.createIndexes(), EntryModel.createIndexes(), GoalModel.createIndexes(), LoanModel.createIndexes(), LoanPaymentModel.createIndexes(),
+    AuthChallengeModel.init(), AuthRateLimitModel.init(), RefreshSessionModel.init(), AuditEventModel.init(),
+    UserModel.init(), EntryModel.init(), GoalModel.init(), LoanModel.init(), LoanPaymentModel.init(),
   ]);
   await app.listen({ host: config.HOST, port: config.PORT });
 };

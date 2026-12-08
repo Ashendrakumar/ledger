@@ -3,7 +3,7 @@ import { BANK_SENDER_HINTS, isSmsReceivedInMonth, matchSmsCapture, parseBankSms 
 import type { Entry, Loan, LoanPayment } from '@/types';
 import { isSmsCaptureNativeAvailable, readBankMessages } from '../../modules/ledger-sms-capture';
 
-const SMS_CAPTURE_FETCH_ENABLED = false;
+const SMS_CAPTURE_FETCH_ENABLED = true;
 
 export type SmsPermissionResult = 'granted' | 'denied' | 'blocked' | 'unavailable' | 'unsupported';
 
