@@ -7,7 +7,7 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 
 // 👇 Change this path to wherever your api.ts file is
-import { API_BASE } from '../lib/api';
+import { API_BASE } from '@/lib/api';
 
 // Must be written out in full like this so Expo inlines it at build time
 const RAW_ENV = process.env.EXPO_PUBLIC_API_BASE_URL;
