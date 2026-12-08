@@ -22,6 +22,8 @@ import { flushOnboarding } from '@/lib/onboardingQueue';
 import { startDataSync } from '@/lib/dataSync';
 import { isLocalOnlyUserId } from '@/lib/appMode';
 import { startWidgetRefresh } from '@/lib/widgetUpdates';
+import { DebugApiPanel } from '@/components/DebugApiPanel';
+
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -109,6 +111,7 @@ export default function RootLayout() {
         <StatusBar style={isDark() ? 'light' : 'dark'} />
         <ToastProvider>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
+          <DebugApiPanel />
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="(auth)" />
           </Stack.Protected>
