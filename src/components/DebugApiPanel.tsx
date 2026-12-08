@@ -1,6 +1,3 @@
-/ TEMPORARY debug panel: shows which API URL the app is using and whether the server answers.
-// Remove it (and its line in _layout.tsx) before releasing to users.
-
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
