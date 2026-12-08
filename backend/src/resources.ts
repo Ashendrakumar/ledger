@@ -178,9 +178,15 @@ export function registerResourceRoutes(app: FastifyInstance) {
       const ownerId = await getActiveUserId(request, reply);
       if (!ownerId) return;
       const params = z.object({ id: clientId }).parse(request.params);
-      const doc = await resource.model.findOne({ ownerId, clientId: params.id, deletedAt: { $exists: false } }).lean().exec();
-      if (!doc) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Record was not found.' } });
-      return reply.send({ data: asApiRecord(doc as Record<string, unknown>) });
+      const { includeDeleted } = z.object({ includeDeleted: z.enum(['true', 'false']).default('false') }).parse(request.query);
+      const doc = await resource.model.findOne({
+        ownerId,
+        clientId: params.id,
+        ...(includeDeleted === 'true' ? {} : { deletedAt: { $exists: false } }),
+      }).lean().exec();
+      if (!doc || Array.isArray(doc)) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Record was not found.' } });
+      const data = asApiRecord(doc as Record<string, unknown>);
+      return reply.send({ data: includeDeleted === 'true' && doc.deletedAt ? { ...data, deletedAt: doc.deletedAt } : data });
     });
 
     app.patch(`${base}/:id`, async (request, reply) => {

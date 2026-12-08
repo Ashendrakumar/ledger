@@ -325,8 +325,12 @@ async function syncChange(userId: string, change: Change) {
     await syncRequest(userId, `/${change.resource}`, { method: 'POST', body: JSON.stringify(payload) });
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 409 || error.code !== 'CLIENT_ID_CONFLICT') throw error;
-    const response = await syncRequest<{ data: RemoteRecord }>(userId, base);
+    const response = await syncRequest<{ data: RemoteRecord }>(userId, `${base}?includeDeleted=true`);
     const remote = response.data;
+    if (remote.deletedAt) {
+      await applyOneRemote(change.resource, remote, true);
+      return;
+    }
     const remoteUpdatedAt = remote.updatedAt;
     if (!remoteUpdatedAt || new Date(remoteUpdatedAt).getTime() > new Date(change.queuedAt).getTime()) {
       await applyOneRemote(change.resource, remote);

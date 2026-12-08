@@ -18,7 +18,7 @@ Compatibility policy: compatible additions may be released under the current ver
 
 ## Financial resources
 
-Entries, goals, loans, and loan payments each provide `GET` and `POST` on their collection and `GET`, `PATCH`, and `DELETE` on `/:id`. IDs are client IDs scoped to the authenticated account. Collection reads accept `limit` (1–100), `cursor`, and `updatedAfter`; entries additionally accept `month`, `kind`, and `type`; payments accept `month` and `loanId`.
+Entries, goals, loans, and loan payments each provide `GET` and `POST` on their collection and `GET`, `PATCH`, and `DELETE` on `/:id`. IDs are client IDs scoped to the authenticated account. Collection reads accept `limit` (1–100), `cursor`, and `updatedAfter`; entries additionally accept `month`, `kind`, and `type`; payments accept `month` and `loanId`. Record reads accept `includeDeleted=true` for sync conflict resolution and return the tombstone's `deletedAt` timestamp when present; ordinary record reads and collection reads hide deleted records.
 
 Every create should include a stable `clientId`. Repeating the same create with the same ID and payload returns `200` with `idempotentReplay: true`. Reusing an ID with a different payload or a previously deleted ID returns `409 CLIENT_ID_CONFLICT`. Omitting `clientId` is supported for legacy callers but cannot provide retry idempotency.
 
