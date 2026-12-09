@@ -9,11 +9,13 @@ import { AppText } from '@/components/ui/AppText';
 import { Money } from '@/components/ui/Money';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { typeStyle } from '@/components/EntryRow';
+import { TotalBalanceDetails } from '@/components/TotalBalanceCard';
 import { useEntries } from '@/store/entries';
+import { useLoans } from '@/store/loans';
 import { useUi } from '@/store/ui';
-import { byCategory } from '@/lib/selectors';
+import { balance, byCategory, total } from '@/lib/selectors';
 import { iconFor } from '@/lib/categories';
-import { fullMonth } from '@/lib/dates';
+import { fullMonth, labelMonth } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 import type { EntryType } from '@/types';
 
@@ -21,14 +23,62 @@ const TITLES: Record<EntryType, string> = { expense: 'Expenses', income: 'Income
 
 export default function Breakdown() {
   const { type: raw } = useLocalSearchParams<{ type: string }>();
+  const isTotalBalance = raw === 'total-balance' || raw === 'total_balance';
   const type = (['expense', 'income', 'saving'].includes(raw) ? raw : 'expense') as EntryType;
   const entries = useEntries((s) => s.entries);
+  const loanPayments = useLoans((s) => s.payments);
   const month = useUi((s) => s.month);
   const s = typeStyle(type);
 
-  const rows = useMemo(() => byCategory(entries, month, type), [entries, month, type]);
+  const rows = useMemo(() => (isTotalBalance ? [] : byCategory(entries, month, type)), [entries, month, type, isTotalBalance]);
   const planned = rows.reduce((a, r) => a + r.planned, 0);
   const actual = rows.reduce((a, r) => a + r.actual, 0);
+
+  const balanceDetails = useMemo(() => {
+    if (!isTotalBalance) return null;
+    const allTime = { income: 0, expense: 0, saving: 0 };
+    for (const entry of entries) {
+      if (entry.kind === 'actual' && !entry.loanPaymentId) {
+        allTime[entry.type] += entry.amountPaise;
+      }
+    }
+    const paidEmiAllTime = loanPayments
+      .filter((payment) => payment.kind === 'actual' || payment.kind === 'prepayment')
+      .reduce((sum, payment) => sum + payment.amountPaise, 0);
+    const paidEmiMonth = loanPayments
+      .filter((payment) => payment.month === month && (payment.kind === 'actual' || payment.kind === 'prepayment'))
+      .reduce((sum, payment) => sum + payment.amountPaise, 0);
+    const monthIncome = total(entries, month, 'actual', 'income');
+    const monthExpense = total(entries, month, 'actual', 'expense');
+    const monthSavings = total(entries, month, 'actual', 'saving');
+    return {
+      bal: allTime.income - allTime.expense - allTime.saving - paidEmiAllTime,
+      monthLabel: labelMonth(month),
+      breakdown: {
+        income: allTime.income,
+        expense: allTime.expense,
+        savings: allTime.saving,
+        paidEmi: paidEmiAllTime,
+        monthIncome,
+        monthExpense,
+        monthSavings,
+        monthPaidEmi: paidEmiMonth,
+        monthNet: monthIncome - monthExpense - monthSavings - paidEmiMonth,
+      },
+    };
+  }, [entries, isTotalBalance, loanPayments, month]);
+
+  if (isTotalBalance && balanceDetails) {
+    return (
+      <Sheet footer={<SheetActions primaryLabel="Done" onPrimary={() => router.back()} />}>
+        <TotalBalanceDetails
+          balancePaise={balanceDetails.bal}
+          monthLabel={balanceDetails.monthLabel}
+          breakdown={balanceDetails.breakdown}
+        />
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet footer={<SheetActions primaryLabel="Done" onPrimary={() => router.back()} />}>
