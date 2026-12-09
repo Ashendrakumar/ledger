@@ -180,7 +180,7 @@ export default function Home() {
             <AppText variant="caption" color={colors.muted}>No goals yet — create one</AppText>
           ) : (
             <AppText variant="caption" color={colors.savingsText} numberOfLines={1}>
-              {goalTotals.active} active{goalTotals.next ?  ·   : ' · all funded'}
+              {goalTotals.active} active{goalTotals.next ?  '·'   : ' · all funded'}
             </AppText>
           )}
         </View>
