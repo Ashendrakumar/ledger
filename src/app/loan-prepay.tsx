@@ -3,7 +3,6 @@ import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'rea
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
 import { colors, font } from '@/theme';
-import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { AppText } from '@/components/ui/AppText';
 import { Sheet } from '@/components/ui/Sheet';
@@ -11,7 +10,6 @@ import { SheetActions } from '@/components/ui/SheetActions';
 import { DateField } from '@/components/ui/DateField';
 import { Card } from '@/components/ui/Card';
 import { useLoans } from '@/store/loans';
-import { useEntries } from '@/store/entries';
 import { getLoanOverview } from '@/lib/emi';
 import { formatINR, toPaise } from '@/lib/money';
 import { labelMonth, todayISO } from '@/lib/dates';
@@ -22,7 +20,6 @@ const monthIdx = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slic
 export default function PrepayLoan() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { loans, payments, markPayment } = useLoans();
-  const { add: addEntry } = useEntries();
   const loan = loans.find((l) => l.id === id);
 
   const [amount, setAmount] = useState('');
@@ -52,15 +49,16 @@ export default function PrepayLoan() {
 
   if (!loan || !ov) {
     return (
-      <Screen tabBar={false} header={<ScreenHeader title="Prepay" back />}>
+      <Sheet style={{ flex: 1 }}>
+        <ScreenHeader title="Prepay" back />
         <AppText color={colors.muted}>Loan not found.</AppText>
-      </Screen>
+      </Sheet>
     );
   }
 
   const save = () => {
     if (!amountOk || !dateOk) return;
-    const p = markPayment({
+    markPayment({
       loanId: loan.id,
       month: date.slice(0, 7),
       amountPaise: toPaise(v),
@@ -68,18 +66,6 @@ export default function PrepayLoan() {
       date,
       note: note.trim() || undefined,
     });
-    if (loan.trackExpenses) {
-      addEntry({
-        kind: 'actual',
-        type: 'expense',
-        amountPaise: p.amountPaise,
-        category: 'Loan EMI',
-        month: p.month,
-        date,
-        note: `${loan.name} — prepayment`,
-        loanPaymentId: p.id,
-      });
-    }
     router.back();
   };
 
@@ -145,9 +131,7 @@ export default function PrepayLoan() {
             </AppText>
           )}
 
-          {loan.trackExpenses ? (
-            <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>This prepayment will also be logged as an expense in your ledger.</AppText>
-          ) : null}
+
         </ScrollView>
       </KeyboardAvoidingView>
     </Sheet>

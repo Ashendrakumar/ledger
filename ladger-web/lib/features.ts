@@ -7,7 +7,7 @@ export const FEATURES: Feature[] = [
   { title: "Loans and EMI tracking", icon: "M3 7h18v12H3zM3 11h18M7 15h4", text: "Reducing or flat interest, a full schedule, prepayments, and one tap to mark an EMI as paid." },
   { title: "Goals you can edit", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", text: "Set a target, add any amount at any time, edit it or remove it when plans change." },
   { title: "Category breakdown", icon: "M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1zM21.21 15.89A10 10 0 1 1 8 2.83", text: "Tap any total to see planned and actual for every category, with trends over the last six months." },
-  { title: "Private by default", icon: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z", text: "Lock the app with your fingerprint or face. Export your data to CSV whenever you like." },
+  { title: "App lock and private widgets", icon: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z", text: "Require Face ID, a fingerprint, or your device passcode when opening Ledger or returning to it. Widget amounts stay hidden while the app is locked. Export your data to CSV whenever you like." },
   { title: "Sign in with email only", icon: "M3 5h18v14H3zM3 8l9 6 9-6", text: "A 6-digit code to your email. No password to remember." },
 ];
 

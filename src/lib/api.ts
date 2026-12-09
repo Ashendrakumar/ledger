@@ -6,13 +6,13 @@ const localFallback = Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http
 export const API_BASE = (configuredBase || localFallback).replace(/\/$/, '');
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string) {
+  constructor(public status: number, public code: string, message: string, public requestId?: string) {
     super(message);
     this.name = 'ApiError';
   }
 }
 
-type ApiErrorBody = { error?: { code?: string; message?: string } };
+type ApiErrorBody = { message?: string; error?: { code?: string; message?: string } };
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}, accessToken?: string): Promise<T> {
   if (!API_BASE) throw new Error('API base URL is not configured.');
@@ -33,7 +33,12 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}, acc
   if (response.status === 204) return undefined as T;
   const body = await response.json().catch(() => ({})) as ApiErrorBody & T;
   if (!response.ok) {
-    throw new ApiError(response.status, body.error?.code ?? 'REQUEST_FAILED', body.error?.message ?? 'The request could not be completed.');
+    throw new ApiError(
+      response.status,
+      body.error?.code ?? 'REQUEST_FAILED',
+      body.error?.message ?? body.message ?? `The request failed with status ${response.status}.`,
+      response.headers.get('x-request-id') ?? undefined,
+    );
   }
   return body as T;
 }

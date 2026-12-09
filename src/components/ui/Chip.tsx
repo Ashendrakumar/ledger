@@ -12,9 +12,11 @@ interface Props {
   height?: number;
   style?: StyleProp<ViewStyle>;
   onPress?: () => void;
+  onLongPress?: () => void;
+  delayLongPress?: number;
 }
 
-export function Chip({ label, selected, tint, tintText, icon, height, style, onPress }: Props) {
+export function Chip({ label, selected, tint, tintText, icon, height, style, onPress, onLongPress, delayLongPress }: Props) {
   const h = height ?? 44;
   const small = h < 44;
   const selectedTint = tint ?? (isDark() ? colors.mint : colors.ink);
@@ -23,7 +25,10 @@ export function Chip({ label, selected, tint, tintText, icon, height, style, onP
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
+      accessibilityHint={onLongPress ? 'Press and hold for more options' : undefined}
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={delayLongPress}
       style={(s) => [
         {
           height: h,

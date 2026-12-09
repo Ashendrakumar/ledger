@@ -25,7 +25,7 @@ function FactRow({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /** Foreclosure/early-closure summary: months remaining and interest saved if closed now. */
-export function LoanForeclosureSheet({ loan, ov, onClose }: { loan: Loan; ov: LoanOverview; onClose: () => void }) {
+export function LoanForeclosureSheet({ loan, ov, onClose, overlay = false }: { loan: Loan; ov: LoanOverview; onClose: () => void; overlay?: boolean }) {
   const monthsLeft = useMemo(() => {
     const last = ov.schedule[ov.schedule.length - 1]?.month;
     if (!last || ov.closedIn) return 0;
@@ -33,8 +33,7 @@ export function LoanForeclosureSheet({ loan, ov, onClose }: { loan: Loan; ov: Lo
   }, [ov]);
 
   return (
-    <Sheet onDismiss={onClose}
-      footer={<View style={{ flexDirection: 'row' }}><Button label="Close" height={52} variant="danger" style={{ flex: 1 }} onPress={onClose} /></View>}>
+    <Sheet overlay={overlay} onDismiss={onClose}      footer={<View style={{ flexDirection: 'row' }}><Button label="Close" height={52} variant="danger" style={{ flex: 1 }} onPress={onClose} /></View>}>
       <View style={{ gap: 4 }}>
         <AppText variant="subheading">{loan.name} · Close early (foreclosure)</AppText>
         <AppText variant="caption" color={colors.muted} style={{ fontSize: 11, marginTop: 2 }}>

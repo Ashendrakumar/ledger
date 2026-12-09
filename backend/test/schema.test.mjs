@@ -11,6 +11,13 @@ import {
 
 const ownerId = new Types.ObjectId();
 
+function configureTestEnvironment() {
+  process.env.NODE_ENV = 'test';
+  process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/ledger-test';
+  process.env.JWT_ACCESS_SECRET = 'unit-test-access-secret-long-enough-32';
+  process.env.OTP_PEPPER = 'unit-test-otp-pepper-long-enough-32!!';
+}
+
 test('financial models accept valid client-owned records', async () => {
   await new EntryModel({
     ownerId, clientId: 'entry-1', kind: 'actual', type: 'expense', amountPaise: 1000,
@@ -48,11 +55,30 @@ test('financial model enums, amounts, and ownership fields are validated', async
   }).validate());
 });
 
+test('actual loan payments may be recorded after their installment month', async () => {
+  configureTestEnvironment();
+  const { paymentSchema } = await import('../dist/resources.js');
+
+  assert.equal(paymentSchema.safeParse({
+    clientId: 'payment-late',
+    loanId: 'loan-1',
+    month: '2026-11',
+    amountPaise: 85_000,
+    kind: 'actual',
+    date: '2026-12-07',
+  }).success, true);
+  assert.equal(paymentSchema.safeParse({
+    clientId: 'prepayment-mismatch',
+    loanId: 'loan-1',
+    month: '2026-11',
+    amountPaise: 85_000,
+    kind: 'prepayment',
+    date: '2026-12-07',
+  }).success, false);
+});
+
 test('access JWT verification accepts only correctly signed unexpired tokens with a subject', async () => {
-  process.env.NODE_ENV = 'test';
-  process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/ledger-test';
-  process.env.JWT_ACCESS_SECRET = 'unit-test-access-secret-long-enough-32';
-  process.env.OTP_PEPPER = 'unit-test-otp-pepper-long-enough-32!!';
+  configureTestEnvironment();
   const { verifyAccessToken } = await import('../dist/auth.js');
   const valid = jwt.sign({ sub: ownerId.toString() }, process.env.JWT_ACCESS_SECRET, { expiresIn: '5m' });
   const wrongKey = jwt.sign({ sub: ownerId.toString() }, 'a-different-test-secret-long-enough');

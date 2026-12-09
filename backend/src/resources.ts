@@ -4,6 +4,7 @@ import type { Model } from 'mongoose';
 import { z } from 'zod';
 import { getActiveUserId } from './authGuard.js';
 import { EntryModel, GoalModel, LoanModel, LoanPaymentModel } from './models.js';
+import { logValidationFailure } from './validationDebug.js';
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 const datePattern = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -64,10 +65,12 @@ const paymentFields = z.object({
   date: calendarDate.optional(),
   note: z.string().max(500).optional(),
 }).strict();
-const paymentSchema = paymentFields.superRefine((value, ctx) => {
+export const paymentSchema = paymentFields.superRefine((value, ctx) => {
   if (value.kind === 'actual' && !value.date) ctx.addIssue({ code: 'custom', path: ['date'], message: 'Actual payments require a date.' });
   if (value.kind === 'planned' && value.date) ctx.addIssue({ code: 'custom', path: ['date'], message: 'Planned payments cannot have a date.' });
-  if (value.date && value.date.slice(0, 7) !== value.month) ctx.addIssue({ code: 'custom', path: ['month'], message: 'Date and month must match.' });
+  if (value.kind === 'prepayment' && value.date && value.date.slice(0, 7) !== value.month) {
+    ctx.addIssue({ code: 'custom', path: ['month'], message: 'Prepayment date and month must match.' });
+  }
 });
 
 type ResourceKind = 'entries' | 'goals' | 'loans' | 'loan-payments';
@@ -132,7 +135,10 @@ export function registerResourceRoutes(app: FastifyInstance) {
       const ownerId = await getActiveUserId(request, reply);
       if (!ownerId) return;
       const parsed = resource.schema.safeParse(request.body);
-      if (!parsed.success) return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', details: parsed.error.issues } });
+      if (!parsed.success) {
+        logValidationFailure(request, parsed.error.issues);
+        return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', details: parsed.error.issues } });
+      }
       const data = parsed.data as ResourceBody;
       if (resource.name === 'loan-payments') {
         const payment = data as z.infer<typeof paymentSchema>;
@@ -172,9 +178,15 @@ export function registerResourceRoutes(app: FastifyInstance) {
       const ownerId = await getActiveUserId(request, reply);
       if (!ownerId) return;
       const params = z.object({ id: clientId }).parse(request.params);
-      const doc = await resource.model.findOne({ ownerId, clientId: params.id, deletedAt: { $exists: false } }).lean().exec();
-      if (!doc) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Record was not found.' } });
-      return reply.send({ data: asApiRecord(doc as Record<string, unknown>) });
+      const { includeDeleted } = z.object({ includeDeleted: z.enum(['true', 'false']).default('false') }).parse(request.query);
+      const doc = await resource.model.findOne({
+        ownerId,
+        clientId: params.id,
+        ...(includeDeleted === 'true' ? {} : { deletedAt: { $exists: false } }),
+      }).lean().exec();
+      if (!doc || Array.isArray(doc)) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Record was not found.' } });
+      const data = asApiRecord(doc as Record<string, unknown>);
+      return reply.send({ data: includeDeleted === 'true' && doc.deletedAt ? { ...data, deletedAt: doc.deletedAt } : data });
     });
 
     app.patch(`${base}/:id`, async (request, reply) => {
@@ -189,13 +201,17 @@ export function registerResourceRoutes(app: FastifyInstance) {
       }
       const patchResult = resource.patchSchema.safeParse(request.body);
       if (!patchResult.success || !patchResult.data || Object.keys(patchResult.data).length === 0) {
+        if (!patchResult.success) logValidationFailure(request, patchResult.error.issues);
         return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Provide valid fields to update.', details: patchResult.success ? undefined : patchResult.error.issues } });
       }
       const fieldNames = Object.keys(resource.fieldsSchema.shape);
       const current = Object.fromEntries(fieldNames.filter((key) => key in existing).map((key) => [key, (existing as Record<string, unknown>)[key]]));
       const merged = { ...current, ...patchResult.data, clientId: params.id };
       const validated = resource.schema.safeParse(merged);
-      if (!validated.success) return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', details: validated.error.issues } });
+      if (!validated.success) {
+        logValidationFailure(request, validated.error.issues);
+        return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', details: validated.error.issues } });
+      }
       if (resource.name === 'loan-payments') {
         const payment = validated.data as z.infer<typeof paymentSchema>;
         if (!(await LoanModel.exists({ ownerId, clientId: payment.loanId, deletedAt: { $exists: false } }))) return reply.code(400).send({ error: { code: 'INVALID_LOAN' } });

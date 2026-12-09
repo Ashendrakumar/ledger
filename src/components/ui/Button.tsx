@@ -82,14 +82,14 @@ export function Button({
         scale.value = withSpring(1, PRESS_OUT);
         onPressOut?.(e);
       }}
-      style={style}
+      style={[{ alignSelf: 'stretch' }, style]}
       {...rest}
     >
       <Animated.View
         style={[
           {
             minHeight: Math.max(hit, height),
-            borderRadius: 18,
+            borderRadius: 14,
             backgroundColor: v.bg,
             borderWidth: v.border ? 1.5 : 0,
             borderColor: v.border,
@@ -98,6 +98,7 @@ export function Button({
             flexDirection: 'row',
             gap: 8,
             paddingHorizontal: 16,
+            paddingVertical: 16,
             alignSelf: 'stretch',
           },
           animatedStyle,

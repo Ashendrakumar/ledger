@@ -28,7 +28,10 @@ import { requestBudgetAlertPermission } from '@/lib/budgetAlerts';
 import { useUi } from '@/store/ui';
 import { fullMonth, shiftMonth } from '@/lib/dates';
 import { inMonth } from '@/lib/selectors';
+import { guestTrialDaysRemaining } from '@/lib/guestTrial';
 import { useToast } from '@/components/ui/Toast';
+import { useSmsCapture } from '@/store/smsCapture';
+import { useCategories } from '@/store/categories';
 
 function Row({ label, right, onPress, first }: { label: string; right?: React.ReactNode; onPress?: () => void; first?: boolean }) {
   return (
@@ -47,10 +50,10 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 );
 
 export default function Settings() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, isGuest, guestStartedAt, beginGuestAccountConversion } = useAuth();
   const { showError } = useToast();
   const s = useSettings();
-  const { entries, clearAll, loadSample, addMany, copyPlanFromPrevious } = useEntries();
+  const { entries, loadSample, addMany, copyPlanFromPrevious } = useEntries();
   const loans = useLoans((x) => x.loans);
   const loanPayments = useLoans((x) => x.payments);
   const { month, setMonth } = useUi();
@@ -58,6 +61,7 @@ export default function Settings() {
   const [monthMenu, setMonthMenu] = useState(false);
   const [remindersDenied, setRemindersDenied] = useState(false);
   const [budgetAlertsDenied, setBudgetAlertsDenied] = useState(false);
+  const guestDaysLeft = guestTrialDaysRemaining(guestStartedAt);
 
   const exportCsv = async () => {
     try {
@@ -103,7 +107,7 @@ export default function Settings() {
   const copyPreviousPlan = () => {
     const previousMonth = shiftMonth(month, -1);
     if (inMonth(entries, month, 'planned').length > 0) {
-      Alert.alert('Add last month\'s plan?', `${fullMonth(previousMonth)} planned entries will be added to ${fullMonth(month)}.`, [
+      Alert.alert('Add last month\'s budget?', `${fullMonth(previousMonth)} budget entries will be added to ${fullMonth(month)}.`, [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Copy', onPress: () => copyPlanFromPrevious(month) },
       ]);
@@ -162,8 +166,10 @@ export default function Settings() {
           if (user?.id) await clearAccountDataCache(user.id);
           if (user?.id) await AsyncStorage.removeItem(`ledger.pending-onboarding.${user.id}`).catch(() => {});
           useEntries.getState().clearAll();
+          useCategories.getState().clear();
           useGoals.setState({ goals: [] });
           useLoans.setState({ loans: [], payments: [] });
+          useSmsCapture.getState().clearAll();
           await signOut();
           router.replace('/(auth)');
           Alert.alert('Account deleted', 'Your account and synced financial records were deleted.');
@@ -175,7 +181,7 @@ export default function Settings() {
   );
 
   return (
-    <Screen tabBar={false} header={<ScreenHeader title="Settings" back />}>
+    <Screen tabBar={false} refreshable header={<ScreenHeader title="Settings" back />}>
       <MonthMenu visible={monthMenu} month={month} onChange={setMonth} onClose={() => setMonthMenu(false)} />
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.ink, borderRadius: 22, padding: 14 }}>
@@ -184,12 +190,29 @@ export default function Settings() {
         </View>
         <View style={{ flex: 1 }}>
           <AppText variant="subheading" color={colors.white} numberOfLines={1} style={{ fontSize: 16 }}>{user?.name ?? user?.email.split('@')[0]}</AppText>
-          <AppText variant="caption" color={colors.onInkMuted} numberOfLines={1}>{user?.email}</AppText>
+          <AppText variant="caption" color={colors.onInkMuted} numberOfLines={1}>{isGuest ? 'Local-only guest session' : user?.email}</AppText>
         </View>
       </View>
 
+      {isGuest ? (
+        <View style={{ gap: 8 }}>
+          <AppText variant="caption" color={colors.muted}>
+            {guestDaysLeft === null ? 'Guest data is stored only on this device.' : `${guestDaysLeft} days left in your free guest period. Guest data is stored only on this device.`}
+          </AppText>
+          <Button
+            label="Continue with email and sync"
+            variant="outline"
+            onPress={() => {
+              beginGuestAccountConversion();
+              router.replace('/login');
+            }}
+          />
+        </View>
+      ) : null}
+
       <Group title="PREFERENCES">
         <Row first label="Currency" right={<AppText color={colors.muted} variant="caption">₹ INR</AppText>} />
+        <Row label="Categories" onPress={() => router.push('/categories')} />
         <Row label="Current month" onPress={() => setMonthMenu(true)} right={
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <AppText color={colors.muted} variant="caption">{fullMonth(month)}</AppText>
@@ -202,20 +225,20 @@ export default function Settings() {
 
       <Group title="PLANNING">
         <Row first label="Goals" onPress={() => router.push('/goals')} />
-        <Row label={`Copy plan from ${fullMonth(shiftMonth(month, -1))}`} onPress={copyPreviousPlan} />
+        <Row label={`Copy budget from ${fullMonth(shiftMonth(month, -1))}`} onPress={copyPreviousPlan} />
       </Group>
 
       <Group title="YOUR DATA">
         <Row first label="Export to CSV or Google Sheets" onPress={exportCsv} />
-        <Row label="Export account backup (JSON)" onPress={() => { void exportAccountJson(); }} />
+        {!isGuest ? <Row label="Export account backup (JSON)" onPress={() => { void exportAccountJson(); }} /> : null}
         <Row label="Import from CSV" onPress={importCsv} />
         <Row label="Load sample data" onPress={() => confirm('Replace your entries with sample data?', 'Replace', loadSample)} />
-        <Row label="Delete all entries" onPress={() => confirm('Delete every entry?', 'Delete all', clearAll)} />
-        <Row label="Delete account and synced data" onPress={deleteAccount} />
+        {!isGuest ? <Row label="Delete account and synced data" onPress={deleteAccount} /> : null}
       </Group>
 
       <Group title="SECURITY AND ALERTS">
         <Row first label="App lock (Face ID or PIN)" right={<Toggle label="App lock" value={s.appLock} onValueChange={toggleLock} />} />
+        <Row label="SMS / UPI capture" onPress={() => router.push('/sms-capture')} />
         <Row label="Budget alerts" right={<Toggle label="Budget alerts" value={s.budgetAlerts} onValueChange={(v) => { toggleBudgetAlerts(v).catch(() => {}); }} />} />
         {budgetAlertsDenied ? <Row label="Allow Ledger notifications in system settings to get budget alerts." /> : null}
         <Row label="Bill reminders" right={<Toggle label="Bill reminders" value={s.billReminders} onValueChange={(v) => { toggleReminders(v).catch(() => {}); }} />} />
@@ -223,7 +246,7 @@ export default function Settings() {
         <Row label="Autopay (informational)" right={<Toggle label="Autopay" value={s.autopay} onValueChange={(v) => s.set('autopay', v)} />} />
       </Group>
 
-      <Button label="Sign out" variant="danger" onPress={signOut} />
+      <Button label={isGuest ? 'Exit guest mode' : 'Sign out'} variant="danger" onPress={signOut} />
     </Screen>
   );
 }

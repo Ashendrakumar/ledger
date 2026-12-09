@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { getActiveUserId } from './authGuard.js';
 import { EntryModel, GoalModel, LoanModel, LoanPaymentModel, UserModel } from './models.js';
 import { computeEMI } from './resources.js';
+import { logValidationFailure } from './validationDebug.js';
 
 const models: Array<{ resource: 'entries' | 'goals' | 'loans' | 'loan-payments'; model: Model<any> }> = [
   { resource: 'entries', model: EntryModel },
@@ -69,7 +70,10 @@ export function registerSyncRoutes(app: FastifyInstance) {
       }).strict()).max(100),
     }).strict();
     const parsed = bodySchema.safeParse(request.body);
-    if (!parsed.success) return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', details: parsed.error.issues } });
+    if (!parsed.success) {
+      logValidationFailure(request, parsed.error.issues);
+      return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', details: parsed.error.issues } });
+    }
     const ids = parsed.data.entries.map((entry) => entry.clientId);
     if (new Set(ids).size !== ids.length) return reply.code(400).send({ error: { code: 'DUPLICATE_CLIENT_ID', message: 'Each onboarding entry needs a unique client ID.' } });
     const operations = parsed.data.entries.map((entry) => ({
@@ -94,8 +98,10 @@ export function registerSyncRoutes(app: FastifyInstance) {
     if (!ownerId) return;
     const query = z.object({ cursor: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(request.query);
     const cursor = parseCursor(query.cursor);
-    if (cursor === false) return reply.code(400).send({ error: { code: 'INVALID_CURSOR', message: 'Sync cursor is invalid.' } });
-    if (cursor && cursor.ownerId !== ownerId) return reply.code(400).send({ error: { code: 'INVALID_CURSOR', message: 'Sync cursor is invalid.' } });
+    if (cursor === false || (cursor && cursor.ownerId !== ownerId)) {
+      logValidationFailure(request, [{ code: 'INVALID_CURSOR', path: ['cursor'] }]);
+      return reply.code(400).send({ error: { code: 'INVALID_CURSOR', message: 'Sync cursor is invalid.' } });
+    }
     const candidates: Array<{ resource: ResourceName; row: Record<string, unknown> }> = [];
     const timestamp = cursor ? new Date(cursor.updatedAt) : null;
     for (const item of models) {

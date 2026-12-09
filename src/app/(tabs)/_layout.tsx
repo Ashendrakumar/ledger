@@ -6,8 +6,8 @@ export default function TabsLayout() {
   return (
     <Tabs tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}>
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="activity" options={{ title: 'Actual' }} />
-      <Tabs.Screen name="plan" options={{ title: 'Plan' }} />
+      <Tabs.Screen name="activity" options={{ title: 'Activity' }} />
+      <Tabs.Screen name="plan" options={{ title: 'Budget' }} />
       <Tabs.Screen name="insights" options={{ title: 'Insights' }} />
     </Tabs>
   );

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { colors } from '@/theme';
@@ -18,6 +18,7 @@ import { iconFor } from '@/lib/categories';
 import { fullMonth, labelMonth } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 import type { EntryType } from '@/types';
+import { useDataRefresh } from '@/hooks/useDataRefresh';
 
 const TITLES: Record<EntryType, string> = { expense: 'Expenses', income: 'Income', saving: 'Savings' };
 
@@ -28,6 +29,7 @@ export default function Breakdown() {
   const entries = useEntries((s) => s.entries);
   const loanPayments = useLoans((s) => s.payments);
   const month = useUi((s) => s.month);
+  const { canRefresh, refreshing, onRefresh } = useDataRefresh();
   const s = typeStyle(type);
 
   const rows = useMemo(() => (isTotalBalance ? [] : byCategory(entries, month, type)), [entries, month, type, isTotalBalance]);
@@ -87,28 +89,41 @@ export default function Breakdown() {
           <Feather name={s.icon} size={20} color={s.fg} />
           <AppText variant="heading" style={{ fontSize: 22 }}>{TITLES[type]}</AppText>
         </View>
-        <AppText variant="caption" color={colors.muted}>{fullMonth(month)} · planned vs actual by category</AppText>
+        <AppText variant="caption" color={colors.muted}>{fullMonth(month)} · budget vs activity by category</AppText>
       </View>
 
       <View style={{ flexDirection: 'row', gap: 10, marginVertical: 12 }}>
         <View style={{ flex: 1, backgroundColor: colors.canvas, borderRadius: 16, padding: 12 }}>
-          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Planned</AppText>
+          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Budget</AppText>
           <Money paise={planned} variant="heading" />
         </View>
         <View style={{ flex: 1, backgroundColor: s.tint, borderRadius: 16, padding: 12 }}>
-          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Actual</AppText>
+          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Activity</AppText>
           <Money paise={actual} variant="heading" color={s.fg} />
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 1 }}>
+      <ScrollView
+        refreshControl={
+          canRefresh && Platform.OS !== 'web' ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          ) : undefined
+        }
+        showsVerticalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 1 }}
+      >
         {rows.length === 0 ? <AppText color={colors.muted} style={{ paddingVertical: 20 }}>Nothing recorded for this month.</AppText> : null}
         {rows.map((r) => {
           // Expenses and savings are "over" when actual exceeds plan; income is "short" when it falls under.
           const over = type !== 'income' && r.planned > 0 && r.actual > r.planned;
           const diff = r.planned - r.actual;
           const bar = over ? colors.danger : s.fg;
-          const status = over ? `▲ ${formatINR(-diff)} over budget` : r.planned === 0 ? 'Not planned' : diff === 0 ? 'On plan' : `${formatINR(Math.abs(diff))} ${diff > 0 ? (type === 'income' ? 'to go' : 'left') : 'ahead'}`;
+          const status = over ? `▲ ${formatINR(-diff)} over budget` : r.planned === 0 ? 'No budget' : diff === 0 ? 'On budget' : `${formatINR(Math.abs(diff))} ${diff > 0 ? (type === 'income' ? 'to go' : 'left') : 'ahead'}`;
           return (
             <View key={r.category} style={{ gap: 6, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -120,7 +135,7 @@ export default function Breakdown() {
               </View>
               <ProgressBar ratio={r.planned ? r.actual / r.planned : r.actual ? 1 : 0} color={bar} />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Planned {formatINR(r.planned)}</AppText>
+                <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Budget {formatINR(r.planned)}</AppText>
                 <AppText variant="caption" color={over ? colors.danger : colors.textSoft} style={{ fontSize: 12, fontFamily: 'PlusJakartaSans_700Bold' }}>{status}</AppText>
               </View>
             </View>

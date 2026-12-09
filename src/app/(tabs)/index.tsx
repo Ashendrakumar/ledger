@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+﻿import { useMemo } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -9,17 +9,16 @@ import { Card } from '@/components/ui/Card';
 import { Money } from '@/components/ui/Money';
 import { EntryRow, typeStyle } from '@/components/EntryRow';
 import { PlanActualCard } from '@/components/PlanActualCard';
-import { ProfileMenuButton } from '@/components/ProfileMenuButton';
-import { EmptyState } from '@/components/EmptyState';
-import { MonthMenu } from '@/components/MonthMenu';
 import { TotalBalanceCard } from '@/components/TotalBalanceCard';
+import { EmptyState } from '@/components/EmptyState';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
 import { useGoals } from '@/store/goals';
 import { useUi } from '@/store/ui';
 import { balance, balanceTrend, total } from '@/lib/selectors';
 import { aggregateLoans, buildSchedule, dueDayOf } from '@/lib/emi';
-import { fullMonth, shiftMonth, shortMonth, labelMonth } from '@/lib/dates';
+import { shiftMonth, shortMonth, labelMonth } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 
 export default function Home() {
@@ -30,7 +29,6 @@ export default function Home() {
   const loans = useLoans((s) => s.loans);
   const loanPayments = useLoans((s) => s.payments);
   const goals = useGoals((s) => s.goals);
-  const [monthMenu, setMonthMenu] = useState(false);
 
   const d = useMemo(() => {
     const t = (kind: 'actual' | 'planned', type: 'income' | 'expense' | 'saving') => total(entries, month, kind, type);
@@ -42,24 +40,47 @@ export default function Home() {
     const expensePlanned = t('planned', 'expense');
     const savingsActual = t('actual', 'saving');
     const savingsPlanned = t('planned', 'saving');
+    const allTime = { income: 0, expense: 0, saving: 0 };
+    for (const entry of entries) {
+      if (entry.kind === 'actual' && !entry.loanPaymentId) {
+        allTime[entry.type] += entry.amountPaise;
+      }
+    }
+    const paidEmiAllTime = loanPayments
+      .filter((payment) => payment.kind === 'actual' || payment.kind === 'prepayment')
+      .reduce((sum, payment) => sum + payment.amountPaise, 0);
     const variancePct = (actual: number, planned: number) => planned > 0 ? Math.round(((actual - planned) / planned) * 100) : null;
-    const recent = entries.filter((e) => e.kind === 'actual' && e.month === month).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 4);
+    const recent = entries.filter((e) => e.kind === 'actual' && e.month === month).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 6);
+    const paidEmiInMonth = (m: string) => loanPayments.filter((p) => p.month === m && (p.kind === 'actual' || p.kind === 'prepayment')).reduce((a, p) => a + p.amountPaise, 0);
+    const paidEmi = paidEmiInMonth(month);
+    const paidEmiPrev = paidEmiInMonth(previousMonth);
     return {
-      bal: balance(entries), trend: balanceTrend(entries, month),
+      bal: balance(entries, undefined, loanPayments), trend: balanceTrend(entries, month, 6, loanPayments),
       incomeTrend: monthlyTrend('income'), expenseTrend: monthlyTrend('expense'), savingsTrend: monthlyTrend('saving'),
       incomeChange: t('actual', 'income') - total(entries, previousMonth, 'actual', 'income'),
       expenseChange: t('actual', 'expense') - total(entries, previousMonth, 'actual', 'expense'),
       savingsChange: t('actual', 'saving') - total(entries, previousMonth, 'actual', 'saving'),
       incomeSharePct: { income: incomeSharePct(actualIncome), expense: incomeSharePct(t('actual', 'expense')), savings: incomeSharePct(t('actual', 'saving')) },
       plannedOut: t('planned', 'expense') + t('planned', 'saving'),
-      actualOut: t('actual', 'expense') + t('actual', 'saving'),
+      actualOut: t('actual', 'expense') + t('actual', 'saving') + paidEmi,
+      balanceBreakdown: {
+        income: allTime.income,
+        expense: allTime.expense,
+        savings: allTime.saving,
+        paidEmi: paidEmiAllTime,
+        monthIncome: actualIncome,
+        monthExpense: expenseActual,
+        monthSavings: savingsActual,
+        monthPaidEmi: paidEmi,
+        monthNet: actualIncome - expenseActual - savingsActual - paidEmi,
+      },
       expenseVariance: { amount: expenseActual - expensePlanned, pct: variancePct(expenseActual, expensePlanned) },
       savingsVariance: { amount: savingsActual - savingsPlanned, pct: variancePct(savingsActual, savingsPlanned) },
-      change: t('actual', 'income') - t('actual', 'expense') - t('actual', 'saving'),
+      change: (t('actual', 'income') - t('actual', 'expense') - t('actual', 'saving') - paidEmi) - (total(entries, previousMonth, 'actual', 'income') - total(entries, previousMonth, 'actual', 'expense') - total(entries, previousMonth, 'actual', 'saving') - paidEmiPrev),
       inc: [t('actual', 'income'), t('planned', 'income')], exp: [t('actual', 'expense'), t('planned', 'expense')], sav: [t('actual', 'saving'), t('planned', 'saving')],
       recent,
     };
-  }, [entries, month]);
+  }, [entries, month, loanPayments]);
 
   const trendMonths = useMemo(() => Array.from({ length: 6 }, (_, i) => shortMonth(shiftMonth(month, i - 5))), [month]);
 
@@ -89,37 +110,11 @@ export default function Home() {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const open = (type: string) => router.push({ pathname: '/breakdown/[type]', params: { type } });
 
-  const header = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <View style={{ flex: 1 }}>
-        <AppText variant="caption" color={colors.textSoft} style={{ fontSize: 11 }}>{greeting}</AppText>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Change month, currently ${fullMonth(month)}`}
-          onPress={() => setMonthMenu(true)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 3, alignSelf: 'flex-start', minHeight: 28 }}
-        >
-          <AppText variant="heading" color={colors.text} style={{ fontSize: 15 }}>{fullMonth(month)}</AppText>
-          <Feather name="chevron-down" size={15} color={colors.text} />
-        </Pressable>
-      </View>
-      <ProfileMenuButton overdueCount={overdue} />
-    </View>
-  );
+  const header = <ScreenHeader title={greeting} month={month} onMonthChange={setMonth} overdueCount={overdue} />;
 
   return (
-    <>
-      <Screen header={header}>
-      <MonthMenu visible={monthMenu} month={month} onChange={setMonth} onClose={() => setMonthMenu(false)} />
-
-      {/* Overview */}
-      {/* <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <AppText variant="heading">Overview</AppText>
-        <Pressable accessibilityRole="link" accessibilityLabel="See the full plan" onPress={() => router.navigate('/plan')} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 }}>
-          <AppText variant="caption" color={colors.muted}>Swipe for more</AppText>
-          <Feather name="chevron-right" size={14} color={colors.muted} />
-        </Pressable>
-      </View> */}
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <Screen refreshable header={header}>
       <ScrollView
         horizontal
         nestedScrollEnabled
@@ -151,17 +146,17 @@ export default function Home() {
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="subheading" style={{ fontSize: 15 }}>Loans & EMI</AppText>
           {loans.length === 0 ? (
-            <AppText variant="caption" color={colors.muted}>No loans yet â€” track EMIs here</AppText>
+            <AppText variant="caption" color={colors.muted}>No loans yet — track EMIs here</AppText>
           ) : overdue > 0 ? (
-            <AppText variant="caption" color={colors.danger} style={{ fontFamily: 'PlusJakartaSans_700Bold' }}>{overdue} overdue Â· EMI {formatINR(loanEmi)}/mo</AppText>
+            <AppText variant="caption" color={colors.danger} style={{ fontFamily: 'PlusJakartaSans_700Bold' }}>{overdue} overdue · EMI {formatINR(loanEmi)}/mo</AppText>
           ) : partialLeft > 0 ? (
-            <AppText variant="caption" color={colors.expense} style={{ fontFamily: 'PlusJakartaSans_700Bold' }} numberOfLines={1}>EMI partially paid Â· {formatINR(partialLeft)} left</AppText>
+            <AppText variant="caption" color={colors.expense} style={{ fontFamily: 'PlusJakartaSans_700Bold' }} numberOfLines={1}>EMI partially paid · {formatINR(partialLeft)} left</AppText>
           ) : agg.nextDue ? (
-            <AppText variant="caption" color={colors.expenseText} numberOfLines={1}>Next EMI {formatINR(agg.nextDue.emi)} Â· {nextDueLoan ? dueDayOf(nextDueLoan) : 5} {labelMonth(agg.nextDue.month)}</AppText>
+            <AppText variant="caption" color={colors.expenseText} numberOfLines={1}>Next EMI {formatINR(agg.nextDue.emi)} · {nextDueLoan ? dueDayOf(nextDueLoan) : 5} {labelMonth(agg.nextDue.month)}</AppText>
           ) : allLoansPaidOff ? (
             <AppText variant="caption" color={colors.income}>All loans paid off</AppText>
           ) : (
-            <AppText variant="caption" color={colors.income}>All EMIs paid Â· {formatINR(loanEmi)}/mo</AppText>
+            <AppText variant="caption" color={colors.income}>All EMIs paid · {formatINR(loanEmi)}/mo</AppText>
           )}
         </View>
         {loans.length > 0 ? (
@@ -182,10 +177,10 @@ export default function Home() {
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="subheading" style={{ fontSize: 15 }}>Goals</AppText>
           {goalTotals.count === 0 ? (
-            <AppText variant="caption" color={colors.muted}>No goals yet â€” create one</AppText>
+            <AppText variant="caption" color={colors.muted}>No goals yet — create one</AppText>
           ) : (
             <AppText variant="caption" color={colors.savingsText} numberOfLines={1}>
-              {goalTotals.active} active{goalTotals.next ? ` Â· ${goalTotals.next.name} ${labelMonth(goalTotals.next.targetMonth)}` : ' Â· all funded'}
+              {goalTotals.active} active{goalTotals.next ?  ·   : ' · all funded'}
             </AppText>
           )}
         </View>
@@ -222,6 +217,6 @@ export default function Home() {
       </Card>
       )}
       </Screen>
-    </>
+    </View>
   );
 }

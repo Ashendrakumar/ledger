@@ -6,6 +6,7 @@ import { relativeDay } from '@/lib/dates';
 import type { Entry } from '@/types';
 import { AppText } from './ui/AppText';
 import { Money } from './ui/Money';
+import { EntrySyncIndicator } from './EntrySyncIndicator';
 
 const TYPE_ICONS = {
   expense: 'shopping-bag',
@@ -34,7 +35,10 @@ export function EntryRow({ entry, onPress }: Props) {
         <AppText variant="subheading" numberOfLines={1}>{entry.note || entry.category}</AppText>
         <AppText variant="caption" color={colors.muted} numberOfLines={1}>{sub}</AppText>
       </View>
-      <Money paise={entry.amountPaise * s.sign} sign variant="subheading" color={s.fg} style={{ fontFamily: 'PlusJakartaSans_800ExtraBold' }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <EntrySyncIndicator entryId={entry.id} />
+        <Money paise={entry.amountPaise * s.sign} sign variant="subheading" color={s.fg} style={{ fontFamily: 'PlusJakartaSans_800ExtraBold' }} />
+      </View>
     </Pressable>
   );
 }

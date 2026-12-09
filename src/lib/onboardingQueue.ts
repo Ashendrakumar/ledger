@@ -1,18 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Entry } from '@/types';
 import { ApiError, completeOnboarding } from './api';
-import { isMockUserId } from './appMode';
+import { isLocalOnlyUserId } from './appMode';
 
 const keyFor = (userId: string) => `ledger.pending-onboarding.${userId}`;
 
 export async function queueOnboarding(userId: string, entries: Entry[]) {
-  if (isMockUserId(userId)) return;
+  if (isLocalOnlyUserId(userId)) return;
   const key = keyFor(userId);
   await AsyncStorage.setItem(key, JSON.stringify(entries));
 }
 
 export async function flushOnboarding(userId: string) {
-  if (isMockUserId(userId)) return;
+  if (isLocalOnlyUserId(userId)) return;
   try {
     const key = keyFor(userId);
     const serialized = await AsyncStorage.getItem(key);

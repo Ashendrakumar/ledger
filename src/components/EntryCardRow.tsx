@@ -7,6 +7,7 @@ import { typeStyle } from '@/components/EntryRow';
 import type { Entry } from '@/types';
 import { AppText } from './ui/AppText';
 import { Money } from './ui/Money';
+import { EntrySyncIndicator } from './EntrySyncIndicator';
 
 interface Props {
   entry: Entry;
@@ -35,14 +36,17 @@ export function EntryCardRow({ entry, onPress }: Props) {
         <AppText variant="subheading" numberOfLines={1} style={{ fontSize: 14, fontFamily: font.medium }}>{entry.note || entry.category}</AppText>
         <AppText variant="caption" color={colors.muted} numberOfLines={1} style={{ fontSize: 11 }}>{details}</AppText>
       </View>
-      <Money
-        paise={entry.amountPaise * style.sign}
-        sign
-        variant="body"
-        color={style.fg}
-        numberOfLines={1}
-        style={{ fontSize: 14, fontFamily: font.semibold }}
-      />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <EntrySyncIndicator entryId={entry.id} />
+        <Money
+          paise={entry.amountPaise * style.sign}
+          sign
+          variant="body"
+          color={style.fg}
+          numberOfLines={1}
+          style={{ fontSize: 14, fontFamily: font.semibold }}
+        />
+      </View>
     </Pressable>
   );
 }

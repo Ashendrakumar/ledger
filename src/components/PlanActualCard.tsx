@@ -28,7 +28,7 @@ export function PlanActualCard({ label, actual, planned, tint, fg, text, onPress
   const planFavorable = planVariance === 0 || (planVariance > 0) === increaseIsGood;
   const planColor = planFavorable ? fg : colors.danger;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label} breakdown, ${pct}% of plan used`} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label} breakdown, ${pct}% of budget used`} onPress={onPress}
       style={[{ backgroundColor: tint, borderRadius: radius.card, padding: 12, gap: 7, justifyContent: 'space-between', minHeight: 164, overflow: 'hidden' }, style]}>
       <View style={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -46,7 +46,7 @@ export function PlanActualCard({ label, actual, planned, tint, fg, text, onPress
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
         <AppText variant="caption" color={planColor} style={{ fontSize: 11 }} numberOfLines={1}>
-          {planVariance === 0 ? 'On plan' : `${formatINR(Math.abs(planVariance))} ${planVariance > 0 ? 'over' : 'under'} plan`}
+          {planVariance === 0 ? 'On budget' : `${formatINR(Math.abs(planVariance))} ${planVariance > 0 ? 'over' : 'under'} budget`}
         </AppText>
         <AppText variant="caption" color={fg} style={{ fontSize: 11 }} numberOfLines={1}>{incomeSharePct}% of income</AppText>
       </View>

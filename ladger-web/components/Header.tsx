@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { APP_NAME, MIN_ANDROID, VERSION } from "@/lib/config";
 import { DownloadButton } from "./DownloadButton";
 import { PhoneMock } from "./PhoneMock";
@@ -7,16 +6,6 @@ export function Header() {
   return (
     <header className="top">
       <div className="wrap">
-        <nav aria-label="Main">
-          <a className="brand" href="#top">
-            <Image src="/icon-192.png" alt="" width={36} height={36} priority />
-            {APP_NAME}
-          </a>
-          <span>
-            <a className="link" href="#features">Features</a>
-            <a className="link" href="#install">How to install</a>
-          </span>
-        </nav>
         <div className="hero" id="top">
           <div>
             <h1>Know where your <em>money</em> goes.</h1>

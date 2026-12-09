@@ -15,7 +15,7 @@ Prototype sign-in: enter any email, then any 6 digits.
 
 ## Stack
 
-Expo SDK 57 · TypeScript · Expo Router (file-based, built on React Navigation) · zustand + AsyncStorage ·
+Expo SDK 58 · TypeScript · Expo Router (file-based, built on React Navigation) · zustand + AsyncStorage ·
 react-native-svg (charts) · react-native-gesture-handler (swipe rows) · Plus Jakarta Sans.
 
 ## Architecture
@@ -31,6 +31,7 @@ src/
 │  │  ├─ plan.tsx             Monthly plan, copy from last month
 │  │  └─ insights.tsx         Donut, income vs expenses, savings rate, alerts
 │  ├─ add.tsx                 Add / edit sheet (transparentModal). ?id= to edit
+│  ├─ sms-capture.tsx         Android bank-message permission and review inbox
 │  ├─ breakdown/[type].tsx    Category breakdown sheet (expense | income | saving)
 │  ├─ goals.tsx               Goal rings
 │  └─ settings.tsx            Preferences, CSV export, sign out
@@ -54,10 +55,17 @@ src/
 - **All amounts render through `<Money>`**, so "Hide amounts" works everywhere.
 - **Touch targets are 44 or larger. Over-budget shows an icon and words, not colour alone.**
 
+## Android home-screen widgets and SMS capture
+
+The Android home screen offers four Ledger widgets: balance and plan (4×2), today's spending (2×2), next EMI due (2×2), and quick add (4×1). Tapping a widget opens Add; the quick-add widget also offers expense and income links. Widgets refresh when ledger entries, loans, or app-lock settings change. When app lock is enabled, widget amounts are masked while the device or app is locked.
+
+SMS / UPI capture is Android-only. Ledger asks for permission only after showing an explanation, scans only the configured bank/UPI sender IDs, parses message text on-device, and stores/syncs only parsed details and a hash of the message ID. Suggestions remain reviewable in Settings; Add/Edit creates an entry, and Ignore leaves the ledger unchanged. Google Play restricts SMS permissions, so Play distribution approval is not guaranteed.
+
+Both features require a Ledger Android development build; they are not available in Expo Go. Build one with `npx eas-cli@latest build --platform android --profile development` or `npx eas-cli@latest build --platform android --profile preview` for the internal APK. The generated `android/` project is managed by Expo prebuild; do not edit it by hand.
+
 ## Not built yet
 
 - Backend for the email code (`store/auth.ts` is a local stub).
-
 - Notifications for budget alerts and bill reminders (`expo-notifications`).
 - Import from CSV, light/dark theme.
 - Insights amounts in the donut centre ignore "Hide amounts".

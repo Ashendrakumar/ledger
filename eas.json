@@ -1,20 +1,33 @@
 {
   "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://ledger-8ilr.onrender.com"
+      },
+      "channel": "development"
+    },
     "preview": {
       "android": {
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://ledger-8ilr.onrender.com"
-      }
+        "EXPO_PUBLIC_API_BASE_URL": "https://ledger-8ilr.onrender.com"
+      },
+      "channel": "preview"
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://ledger-8ilr.onrender.com"
-      }
+        "EXPO_PUBLIC_API_BASE_URL": "https://ledger-8ilr.onrender.com"
+      },
+      "channel": "production"
     }
   }
 }

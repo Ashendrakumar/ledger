@@ -122,4 +122,18 @@ describe('getLoanOverview', () => {
     assert.equal(ov.ratio, 0);
     assert.equal(ov.nextDue?.month, '2026-11');
   });
+
+  it('counts and totals only installments with paid status', () => {
+    const l = loan({ principalPaise: 120000, tenureMonths: 12, startMonth: '2026-01' });
+    const ov = getLoanOverview(
+      l,
+      [pay('2026-01', 10000), pay('2026-02', 5000), pay('2026-03', 10000, 'planned')],
+      new Date(2026, 2, 1),
+    );
+
+    assert.equal(ov.paidInstallmentCount, 1);
+    assert.equal(ov.pendingInstallmentCount, 11);
+    assert.equal(ov.paidPrincipal, 10000);
+    assert.equal(ov.ratio, 10000 / 120000);
+  });
 });

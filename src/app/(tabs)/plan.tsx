@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { colors, radius } from '@/theme';
+import { SwipableRow } from '@/components/SwipableRow';
+import { colors } from '@/theme';
 import { Screen } from '@/components/Screen';
 import { AppText } from '@/components/ui/AppText';
 import { Card } from '@/components/ui/Card';
@@ -11,17 +11,21 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Money } from '@/components/ui/Money';
 import { EntrySectionHeader } from '@/components/EntrySectionHeader';
 import { EntryListControls } from '@/components/EntryListControls';
+import { EntryViewTabs } from '@/components/EntryViewTabs';
 import { EntryCardRow } from '@/components/EntryCardRow';
 import { AccumulatedEntryRow } from '@/components/AccumulatedEntryRow';
+import { AccumulatedSummaryCard } from '@/components/AccumulatedSummaryCard';
 import { EntryListSummary } from '@/components/EntryListSummary';
 import { EmptyState } from '@/components/EmptyState';
+import { Button } from '@/components/ui/Button';
 import { typeStyle } from '@/components/EntryRow';
 import { SwipeActions } from '@/components/ui/SwipeActions';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
 import { useUi } from '@/store/ui';
-import { total, inMonth } from '@/lib/selectors';
+import { total, inMonth, matchesEntryFilter, type EntryFilter } from '@/lib/selectors';
 import { fullMonth, shiftMonth } from '@/lib/dates';
+import { buildSuggestedBudgetEntries } from '@/lib/budgetSuggestion';
 import { buildSchedule } from '@/lib/emi';
 import { formatINR } from '@/lib/money';
 import type { Entry, EntryType } from '@/types';
@@ -30,24 +34,38 @@ const GROUPS: { type: EntryType; title: string }[] = [
   { type: 'income', title: 'Income' }, { type: 'expense', title: 'Expenses' }, { type: 'saving', title: 'Savings' },
 ];
 
-export default function Plan() {
-  const { entries, remove, copyPlanFromPrevious } = useEntries();
+export default function Budget() {
+  const { entries, remove, addMany, copyPlanFromPrevious } = useEntries();
   const { loans, payments } = useLoans();
   const month = useUi((state) => state.month);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const [filter, setFilter] = useState<EntryType | 'all'>('all');
+  const setMonth = useUi((state) => state.setMonth);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({
+    income: true,
+    expense: true,
+    saving: true,
+    emi: true,
+  });
+  const [filter, setFilter] = useState<EntryFilter>('all');
   const [query, setQuery] = useState('');
-  const [accumulated, setAccumulated] = useState(false);
+  const [accumulated, setAccumulated] = useState(true);
   const toggle = (key: string) => setCollapsed((s) => ({ ...s, [key]: !s[key] }));
 
   const planned = useMemo(() => inMonth(entries, month, 'planned'), [entries, month]);
+  const previousMonth = shiftMonth(month, -1);
+  const previousPlanned = useMemo(() => inMonth(entries, previousMonth, 'planned'), [entries, previousMonth]);
+  const previousIncome = useMemo(
+    () => previousPlanned.filter((entry) => entry.type === 'income'),
+    [previousPlanned],
+  );
+  const previousIncomePaise = previousIncome.reduce((sum, entry) => sum + entry.amountPaise, 0);
+  const includeRent = previousPlanned.some((entry) => entry.type === 'expense' && entry.category.toLowerCase() === 'rent');
   const normalizedQuery = query.trim().toLowerCase();
   const amountQuery = normalizedQuery.replace(/\D/g, '');
   const amountSearch = normalizedQuery.length > 0 && /^[\d₹,\s]+$/.test(normalizedQuery);
   const filteredPlanned = useMemo(
     () =>
       planned
-        .filter((entry) => filter === 'all' || entry.type === filter)
+        .filter((entry) => matchesEntryFilter(entry, filter))
         .filter((entry) => {
           if (!normalizedQuery) return true;
           if (`${entry.category} ${entry.note ?? ''}`.toLowerCase().includes(normalizedQuery)) return true;
@@ -57,9 +75,8 @@ export default function Plan() {
     [planned, filter, normalizedQuery, amountSearch, amountQuery],
   );
   const summaryTotal = filteredPlanned.reduce((sum, entry) => sum + entry.amountPaise, 0);
-  const summaryLabel = filter === 'all' ? 'All' : GROUPS.find((group) => group.type === filter)?.title ?? 'All';
+  const summaryLabel = filter === 'all' ? 'All' : filter === 'other' ? 'Other' : GROUPS.find((group) => group.type === filter)?.title ?? 'All';
   const t = (type: EntryType) => total(entries, month, 'planned', type);
-  const left = t('income') - t('expense') - t('saving');
 
   const emiRows = useMemo(
     () =>
@@ -70,6 +87,8 @@ export default function Plan() {
   );
   const emiTotal = emiRows.reduce((a, r) => a + r.row.emi, 0);
   const emiLeft = emiRows.reduce((a, r) => a + (r.row.paid ? 0 : Math.max(0, r.row.emi - r.row.paidAmount)), 0);
+  const emiPaid = emiRows.reduce((a, r) => a + (r.row.paid ? r.row.emi : r.row.paidAmount), 0);
+  const left = t('income') - t('expense') - t('saving') - emiPaid;
 
   const confirmDelete = (entry: Entry) =>
     Alert.alert('Delete this entry?', `${entry.note || entry.category} will be removed.`, [
@@ -84,53 +103,59 @@ export default function Plan() {
     />
   );
 
-  const showAccumulated = () => {
-    setQuery('');
-    setFilter('all');
-    setAccumulated(true);
+  const buildSuggestedPlan = () => {
+    if (previousIncomePaise <= 0) return;
+    const incomeRows = previousIncome.map((entry) => ({
+      kind: 'planned' as const,
+      type: 'income' as const,
+      amountPaise: entry.amountPaise,
+      category: entry.category,
+      month,
+    }));
+    addMany([
+      ...incomeRows,
+      ...buildSuggestedBudgetEntries(month, previousIncomePaise, includeRent),
+    ]);
   };
   return (
     <>
-      <Screen header={<ScreenHeader title="Plan" back={accumulated} onBackPress={() => setAccumulated(false)} />} contentContainerStyle={{ gap: 12 }}>
+      <Screen
+        refreshable
+        fixedHeader={
+          <>
+            <ScreenHeader title="Budget" month={month} onMonthChange={setMonth} />
+            <EntryViewTabs
+              value={accumulated ? 'accumulated' : 'list'}
+              onChange={(value) => setAccumulated(value === 'accumulated')}
+            />
+          </>
+        }
+        contentContainerStyle={{ gap: 12 }}
+      >
 
-      {accumulated ? <View style={{ backgroundColor: colors.ink, borderRadius: radius.hero, padding: 18, gap: 12 }}>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {GROUPS.map((g) => (
-            <View key={g.type} style={{ flex: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            <Feather name={typeStyle(g.type).icon} size={13} color={typeStyle(g.type).fg} />
-            <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 12 }}>{g.title}</AppText>
-          </View>
-              <Money paise={t(g.type)} variant="subheading" color={colors.white} style={{ fontSize: 17 }} />
-            </View>
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.14)', paddingTop: 10 }}>
-          <AppText variant="caption" color={colors.onInkMuted}>EMI left to pay this month</AppText>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Money paise={emiLeft} variant="subheading" color={colors.mint} />
-            {emiTotal > 0 ? <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 11 }}>of {formatINR(emiTotal)} due</AppText> : null}
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.14)', paddingTop: 10 }}>
-          <AppText variant="caption" color={colors.onInkMuted}>Left to allocate</AppText>
-          <View style={{ backgroundColor: 'rgba(95,211,181,0.16)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
-            <Money paise={left} variant="subheading" color={left < 0 ? '#FF9C8F' : colors.mint} />
-          </View>
-        </View>
-      </View> : null}
+      {accumulated ? (
+        <AccumulatedSummaryCard
+          metrics={GROUPS.map((group) => {
+            const style = typeStyle(group.type);
+            return { label: group.title, icon: style.icon, paise: t(group.type), color: style.fg };
+          })}
+          secondaryLabel="EMI left to pay this month"
+          secondaryPaise={emiLeft}
+          secondaryHint={emiTotal > 0 ? `of ${formatINR(emiTotal)} due` : undefined}
+          footerLabel="Left to allocate"
+          footerPaise={left}
+        />
+      ) : null}
 
-      {!accumulated && (planned.length > 0 || normalizedQuery.length > 0) ? (
+      {!accumulated ? (
         <EntryListControls
           query={query}
           onQueryChange={setQuery}
           filter={filter}
           onFilterChange={setFilter}
-          accumulated={false}
-          onToggleAccumulated={showAccumulated}
         />
       ) : null}
-      {!accumulated && (planned.length > 0 || normalizedQuery.length > 0) ? <EntryListSummary label={summaryLabel} count={filteredPlanned.length} totalPaise={summaryTotal} /> : null}
+      {!accumulated ? <EntryListSummary label={summaryLabel} count={filteredPlanned.length} totalPaise={summaryTotal} /> : null}
 
       {accumulated ? <>
         {GROUPS.map((g) => {
@@ -139,17 +164,29 @@ export default function Plan() {
           const closed = !!collapsed[g.type];
           return (
             <Card key={g.type} style={{ padding: 0, overflow: 'hidden' }}>
-              <EntrySectionHeader title={g.title} icon={s.icon} totalPaise={t(g.type)} tint={s.tint} text={s.text} collapsed={closed} onToggle={() => toggle(g.type)} />
-              {closed ? null : rows.length === 0 ? <View style={{ padding: 16 }}><AppText color={colors.muted} variant="caption">Nothing planned.</AppText></View> : rows.map((entry) => (
-                <View key={entry.id} style={{ overflow: 'hidden' }}>
-                  <ReanimatedSwipeable
-                    renderRightActions={() => actions(entry)}
-                    overshootRight={false}
-                    dragOffsetFromRight={-24}
+              <EntrySectionHeader title={g.title} icon={s.icon} totalPaise={t(g.type)} tint={s.tint} text={s.text} itemCount={rows.length} collapsed={closed} onToggle={() => toggle(g.type)} />
+              {closed ? null : rows.length === 0 ? (
+                <View style={{ minHeight: 62, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <AppText color={colors.muted} variant="caption">Nothing budgeted.</AppText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${g.type === 'expense' ? 'expense' : g.type === 'saving' ? 'savings' : 'income'} budget entry`}
+                    onPress={() => router.push({ pathname: '/add', params: { kind: 'planned', type: g.type } })}
+                    style={{ minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: 999, backgroundColor: s.tint }}
                   >
-                    <AccumulatedEntryRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
-                  </ReanimatedSwipeable>
+                    <Feather name="plus" size={14} color={s.text} />
+                    <AppText variant="caption" color={s.text} style={{ fontSize: 12 }}>Add</AppText>
+                  </Pressable>
                 </View>
+              ) : rows.map((entry) => (
+                <SwipableRow
+                  key={entry.id}
+                  renderRightActions={() => actions(entry)}
+                  overshootRight={false}
+                  containerStyle={{ overflow: 'hidden' }}
+                >
+                  <AccumulatedEntryRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
+                </SwipableRow>
               ))}
             </Card>
           );
@@ -157,7 +194,7 @@ export default function Plan() {
 
         {/* EMI / loans scheduled for the selected month */}
         <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <EntrySectionHeader title="EMI / Loans" icon="credit-card" totalPaise={emiTotal} tint={colors.expenseTint} text={colors.expenseText} collapsed={!!collapsed.emi} onToggle={() => toggle('emi')} />
+        <EntrySectionHeader title="EMI / Loans" icon="credit-card" totalPaise={emiTotal} tint={colors.expenseTint} text={colors.expenseText} itemCount={emiRows.length} itemLabel="EMIs" collapsed={!!collapsed.emi} onToggle={() => toggle('emi')} />
         {collapsed.emi ? null : emiRows.length === 0 ? (
           <View style={{ padding: 16, gap: 8 }}>
             <AppText color={colors.muted} variant="caption">{loans.length === 0 ? 'No loans yet. Add one to see its EMI here.' : 'No EMI scheduled for this month.'}</AppText>
@@ -204,30 +241,49 @@ export default function Plan() {
         <View style={{ marginTop: -4 }}>
           {filteredPlanned.length === 0 ? (
             <EmptyState
-              title={planned.length === 0 ? `Nothing planned for ${fullMonth(month)}` : 'No matching entries'}
-              description={planned.length === 0 ? 'Plan your rent, food, travel and savings so you can see how you are doing against it.' : 'Try changing your search or filter, or add a planned entry.'}
-              actionLabel="Add planned entry"
+              title={planned.length === 0 ? 'Nothing budgeted yet' : 'No matching entries'}
+              description={planned.length === 0 ? 'Add your first budget entry to start budgeting this month.' : 'Try changing your search or filter, or add a budget entry.'}
+              actionLabel="Add budget entry"
               onAction={() => router.push({ pathname: '/add', params: { kind: 'planned' } })}
-              variant={planned.length === 0 ? 'planned' : undefined}
-              secondaryLabel={planned.length === 0 ? `Copy plan from ${fullMonth(shiftMonth(month, -1))}` : undefined}
-              onSecondary={planned.length === 0 ? () => copyPlanFromPrevious(month) : undefined}
-              hint={planned.length === 0 ? 'Or build a standard plan from your income.' : undefined}
             />
           ) : (
             <View style={{ gap: 6 }}>
               {filteredPlanned.map((entry) => (
-                <View key={entry.id} style={{ borderRadius: 16, overflow: 'hidden' }}>
-                  <ReanimatedSwipeable
-                    renderRightActions={() => actions(entry)}
-                    overshootRight={false}
-                    dragOffsetFromRight={-24}
-                  >
-                    <EntryCardRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
-                  </ReanimatedSwipeable>
-                </View>
+                <SwipableRow
+                  key={entry.id}
+                  renderRightActions={() => actions(entry)}
+                  overshootRight={false}
+                  containerStyle={{ borderRadius: 16, overflow: 'hidden' }}
+                >
+                  <EntryCardRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
+                </SwipableRow>
               ))}
             </View>
           )}
+          {planned.length === 0 ? (
+            <View style={{ gap: 6, marginTop: 16 }}>
+              <Button
+                label="Auto-build suggested budget"
+                variant="outline"
+                onPress={buildSuggestedPlan}
+                disabled={previousIncomePaise <= 0}
+              />
+              <AppText variant="caption" color={colors.muted} style={{ textAlign: 'center' }}>
+                {previousIncomePaise > 0
+                  ? `Uses ${fullMonth(previousMonth)} planned income and housing setup with the onboarding percentages.`
+                  : `Add planned income for ${fullMonth(previousMonth)} to enable auto-build.`}
+              </AppText>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => copyPlanFromPrevious(month)}
+                style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 }}
+              >
+                <AppText variant="caption" color={colors.primary}>
+                  Copy budget from {fullMonth(previousMonth)}
+                </AppText>
+              </Pressable>
+            </View>
+          ) : null}
           </View>
       )}
 
