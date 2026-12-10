@@ -2,7 +2,7 @@ import { Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
-import { colors, font } from '@/theme';
+import { colors, font, isDark } from '@/theme';
 import { AppText } from './ui/AppText';
 
 export type EntryView = 'list' | 'accumulated';
@@ -18,6 +18,10 @@ interface Props {
 }
 
 export function EntryViewTabs({ value, onChange }: Props) {
+  // Dark ink disappears on the dark canvas, so flip the active accent: dark in light
+  // mode, mint in dark mode (same convention as Chip and Button).
+  const activeColor = isDark() ? colors.mint : colors.ink;
+  const inactiveColor = isDark() ? colors.textSoft : colors.muted;
   const swipe = Gesture.Pan()
     .activeOffsetX([-24, 24])
     .failOffsetY([-12, 12])
@@ -44,14 +48,14 @@ export function EntryViewTabs({ value, onChange }: Props) {
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderBottomWidth: 2,
-                borderBottomColor: selected ? colors.ink : 'transparent',
+                borderBottomColor: selected ? activeColor : 'transparent',
               }}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Feather name={option.icon} size={14} color={selected ? colors.ink : colors.muted} />
+                <Feather name={option.icon} size={14} color={selected ? activeColor : inactiveColor} />
                 <AppText
                   style={{ fontFamily: font.semibold, fontSize: 13 }}
-                  color={selected ? colors.ink : colors.muted}
+                  color={selected ? activeColor : inactiveColor}
                 >
                   {option.label}
                 </AppText>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { colors, font } from '@/theme';
 import { AppText } from './ui/AppText';
 import { DateField } from './ui/DateField';
@@ -28,7 +28,7 @@ export function LoanPaymentSheet({
   onClose: () => void;
 }) {
   const { showError } = useToast();
-  // Initialize from the existing payment (or the EMI default) — the parent keys the
+  // Initialize from the existing payment (or the EMI default) - the parent keys the
   // sheet by the open month so this mounts when the sheet opens.
   const [amount, setAmount] = useState(() => (existing ? String(existing.amountPaise / 100) : String(loan.emiPaise / 100)));
   const [date, setDate] = useState(() => existing?.date ?? todayISO());
@@ -62,27 +62,38 @@ export function LoanPaymentSheet({
           </View>
         </View>
       }>
-      <View style={{ gap: 2 }}>
-        <AppText variant="heading" style={{ fontSize: 22 }}>{existing ? 'Edit payment' : 'Record payment'}</AppText>
-        <AppText variant="caption" color={colors.muted}>{labelMonth(month)} · {loan.name}</AppText>
-      </View>
-      <View style={{ gap: 2 }}>
-        <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>AMOUNT</AppText>
-        <TextInput
-          accessibilityLabel="Payment amount in rupees"
-          value={amount}
-          onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
-          placeholder="0"
-          placeholderTextColor={colors.switchOff}
-          keyboardType="decimal-pad"
-          style={{ height: 48, borderRadius: 14, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text }}
-        />
-      </View>
-      <View style={{ gap: 2 }}>
-        <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>DATE</AppText>
-        <DateField value={date} onChange={setDate} accessibilityLabel="Choose payment date" invalid={!DATE_RE.test(date)} />
-      </View>
-      <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Counts toward the {labelMonth(month)} installment{existing ? ' · replaces the payment already recorded' : ''}</AppText>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flexShrink: 1 }}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ gap: 12, paddingBottom: 8 }}
+          style={{ flexShrink: 1 }}
+        >
+          <View style={{ gap: 2 }}>
+            <AppText variant="heading" style={{ fontSize: 22 }}>{existing ? 'Edit payment' : 'Record payment'}</AppText>
+            <AppText variant="caption" color={colors.muted}>{labelMonth(month)} · {loan.name}</AppText>
+          </View>
+          <View style={{ gap: 2 }}>
+            <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>AMOUNT</AppText>
+            <TextInput
+              accessibilityLabel="Payment amount in rupees"
+              value={amount}
+              onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
+              placeholder="0"
+              placeholderTextColor={colors.switchOff}
+              keyboardType="decimal-pad"
+              style={{ height: 48, borderRadius: 14, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text }}
+            />
+          </View>
+          <View style={{ gap: 2 }}>
+            <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>DATE</AppText>
+            <DateField value={date} onChange={setDate} accessibilityLabel="Choose payment date" invalid={!DATE_RE.test(date)} />
+          </View>
+          <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Counts toward the {labelMonth(month)} installment{existing ? ' · replaces the payment already recorded' : ''}</AppText>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Sheet>
   );
 }

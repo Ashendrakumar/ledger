@@ -224,9 +224,11 @@ export function CategoryManager({ onboarding = false, onNext }: Props) {
 
       {formVisible ? (
         <Sheet overlay maxHeight="90%" onDismiss={closeForm} style={{ gap: 14 }}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flexShrink: 1 }}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flexShrink: 1 }}>
             <ScrollView
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+              automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ gap: 14, paddingBottom: 8 }}
               style={{ flexShrink: 1 }}

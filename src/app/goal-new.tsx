@@ -67,8 +67,15 @@ export default function NewGoal() {
     <Sheet
       footer={<SheetActions primaryLabel={editing ? 'Save changes' : 'Create goal'} onPrimary={save} disabled={!ok} />}
     >
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flexShrink: 1 }}>
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 8 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flexShrink: 1 }}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ gap: 14, paddingBottom: 8 }}
+          style={{ flexShrink: 1 }}
+        >
             <AppText variant="heading" style={{ fontSize: 22 }}>{editing ? 'Edit goal' : 'New goal'}</AppText>
             <TextInput accessibilityLabel="Goal name" value={name} onChangeText={setName} placeholder="Goal name, e.g. New phone" placeholderTextColor={colors.muted} style={field} />
             <TextInput accessibilityLabel="Target amount in rupees" value={target} onChangeText={(t) => setTarget(t.replace(/[^0-9.]/g, ''))} placeholder="Target amount (₹)" placeholderTextColor={colors.muted} keyboardType="decimal-pad" style={field} />

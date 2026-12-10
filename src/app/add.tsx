@@ -188,8 +188,15 @@ export default function AddEntry() {
     <Sheet
       footer={<SheetActions primaryLabel={editing ? 'Save changes' : 'Save'} onPrimary={save} disabled={!canSave} />}
     >
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flexShrink: 1 }}>
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 8 }} style={{ flexShrink: 1 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flexShrink: 1 }}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ gap: 14, paddingBottom: 8 }}
+          style={{ flexShrink: 1 }}
+        >
           <AppText variant="heading" style={{ fontSize: 22 }}>{editing ? 'Edit entry' : 'Add entry'}</AppText>
 
           {!isSmsSuggestion ? <Segmented options={[{ value: 'actual', label: 'Activity' }, { value: 'planned', label: 'Budget' }]} value={kind} onChange={setKind} /> : null}

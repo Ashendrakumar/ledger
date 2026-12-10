@@ -1,6 +1,6 @@
 import { ScrollView, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { colors, font } from '@/theme';
+import { colors, font, isDark } from '@/theme';
 import { Chip } from '@/components/ui/Chip';
 import { typeStyle } from '@/components/EntryRow';
 import type { EntryFilter } from '@/lib/selectors';
@@ -47,7 +47,9 @@ export function EntryListControls({
       >
         {FILTERS.map((item) => {
           const meta = item.value === 'all' || item.value === 'other'
-            ? { icon: item.value === 'all' ? 'layers' as const : 'tag' as const, tint: colors.ink, text: colors.white }
+            ? (isDark()
+                ? { icon: item.value === 'all' ? 'layers' as const : 'tag' as const, tint: colors.mint, text: colors.ink }
+                : { icon: item.value === 'all' ? 'layers' as const : 'tag' as const, tint: colors.ink, text: colors.white })
             : typeStyle(item.value);
           const selected = filter === item.value;
           return (
