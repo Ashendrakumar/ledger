@@ -11,11 +11,19 @@ interface Metric {
   color: string;
 }
 
+interface SecondaryItem {
+  label: string;
+  paise: number;
+  hint?: string;
+}
+
 interface Props {
   metrics: Metric[];
-  secondaryLabel: string;
-  secondaryPaise: number;
+  secondaryLabel?: string;
+  secondaryPaise?: number;
   secondaryHint?: string;
+  /** Extra summary lines rendered under the metrics (e.g. EMI + savings plans). */
+  secondaryItems?: SecondaryItem[];
   footerLabel: string;
   footerPaise: number;
 }
@@ -25,6 +33,7 @@ export function AccumulatedSummaryCard({
   secondaryLabel,
   secondaryPaise,
   secondaryHint,
+  secondaryItems,
   footerLabel,
   footerPaise,
 }: Props) {
@@ -94,34 +103,70 @@ export function AccumulatedSummaryCard({
         ))}
       </View>
 
-      <View
-        style={{
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          borderTopWidth: 1,
-          borderTopColor: 'rgba(255,255,255,0.14)',
-          paddingTop: 12,
-          gap: 10,
-        }}
-      >
-        <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="caption" color={colors.onInkMuted}>
-            {secondaryLabel}
-          </AppText>
-          {secondaryHint ? (
-            <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
-              {secondaryHint}
-            </AppText>
-          ) : null}
-        </View>
-        <Money
-          paise={secondaryPaise}
-          variant="subheading"
-          color={colors.mint}
-          numberOfLines={1}
-        />
-      </View>
+      {secondaryItems && secondaryItems.length > 0
+        ? secondaryItems.map((item) => (
+            <View
+              key={item.label}
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderTopWidth: 1,
+                borderTopColor: 'rgba(255,255,255,0.14)',
+                paddingTop: 12,
+                gap: 10,
+              }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="caption" color={colors.onInkMuted}>
+                  {item.label}
+                </AppText>
+                {item.hint ? (
+                  <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                    {item.hint}
+                  </AppText>
+                ) : null}
+              </View>
+              <Money
+                paise={item.paise}
+                variant="subheading"
+                color={colors.mint}
+                numberOfLines={1}
+              />
+            </View>
+          ))
+        : secondaryLabel && secondaryPaise !== undefined
+          ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderTopWidth: 1,
+                borderTopColor: 'rgba(255,255,255,0.14)',
+                paddingTop: 12,
+                gap: 10,
+              }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="caption" color={colors.onInkMuted}>
+                  {secondaryLabel}
+                </AppText>
+                {secondaryHint ? (
+                  <AppText variant="caption" color={colors.onInkMuted} style={{ fontSize: 10 }}>
+                    {secondaryHint}
+                  </AppText>
+                ) : null}
+              </View>
+              <Money
+                paise={secondaryPaise}
+                variant="subheading"
+                color={colors.mint}
+                numberOfLines={1}
+              />
+            </View>
+          )
+          : null}
 
       <View
         style={{

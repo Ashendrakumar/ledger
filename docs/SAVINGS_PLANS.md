@@ -476,10 +476,11 @@ Add a collapsible **“Savings plans”** card after “EMI / Loans”, only for
 - Pay → `/savings-payment?planId=…&month=…`.
 - Row tap → `/savings/[id]`.
 - Empty state: “No savings contribution scheduled this month” + link to Savings.
-- Hero/summary: add “Savings plans left to pay this month” alongside the EMI line. Extend `AccumulatedSummaryCard` with optional `secondaryItems` (backwards compatible), or render a second compact card.
-- **Left to allocate:** subtract paid plan contributions (`savingsPaid`) the same way `emiPaid` is subtracted:
-  `left = plannedIncome − plannedExpense − plannedSaving − emiPaid − savingsPaid`.
-  Add the one-line explainer: “EMIs and savings plans are tracked separately from planned entries — don’t budget the same amount twice.”
+- Hero/summary: show “EMI + savings left to pay this month” with the EMI and savings-plan remainders, plus the combined amount due.
+- **Planned savings:** add every active plan's scheduled installment for the month to the Savings metric, so RD/SIP/PPF/NPS commitments count without creating duplicate budget entries.
+- **Left to allocate:** subtract those installments once (they are already inside the Savings metric) together with paid EMIs:
+  `left = plannedIncome − plannedExpense − (plannedSaving + savingsScheduled) − emiPaid`.
+- Add the one-line explainer: “EMIs and savings plans are tracked separately from planned entries — don’t budget the same amount twice.”
 - No planned saving entries are auto-created (avoids duplicates). This is the recommended policy; see §13 for the alternative.
 
 ### 7.3 Settings (`src/app/settings.tsx`)

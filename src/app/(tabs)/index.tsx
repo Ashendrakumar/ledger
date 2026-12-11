@@ -18,7 +18,7 @@ import { useSavings } from '@/store/savings';
 import { useUi } from '@/store/ui';
 import { balance, balanceTrend, total } from '@/lib/selectors';
 import { aggregateLoans, buildSchedule, dueDayOf } from '@/lib/emi';
-import { aggregateSavings } from '@/lib/savings';
+import { aggregateSavings, savingsMonthSummary } from '@/lib/savings';
 import { shiftMonth, shortMonth, labelMonth } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 
@@ -41,7 +41,7 @@ export default function Home() {
     const expenseActual = t('actual', 'expense');
     const expensePlanned = t('planned', 'expense');
     const savingsActual = t('actual', 'saving');
-    const savingsPlanned = t('planned', 'saving');
+    const savingsPlanned = t('planned', 'saving') + savingsMonthSummary(savingsPlans, savingsContributions, month).scheduledPaise;
     const allTime = { income: 0, expense: 0, saving: 0 };
     for (const entry of entries) {
       if (entry.kind === 'actual' && !entry.loanPaymentId) {
@@ -63,7 +63,7 @@ export default function Home() {
       expenseChange: t('actual', 'expense') - total(entries, previousMonth, 'actual', 'expense'),
       savingsChange: t('actual', 'saving') - total(entries, previousMonth, 'actual', 'saving'),
       incomeSharePct: { income: incomeSharePct(actualIncome), expense: incomeSharePct(t('actual', 'expense')), savings: incomeSharePct(t('actual', 'saving')) },
-      plannedOut: t('planned', 'expense') + t('planned', 'saving'),
+      plannedOut: t('planned', 'expense') + savingsPlanned,
       actualOut: t('actual', 'expense') + t('actual', 'saving') + paidEmi,
       balanceBreakdown: {
         income: allTime.income,
@@ -79,10 +79,10 @@ export default function Home() {
       expenseVariance: { amount: expenseActual - expensePlanned, pct: variancePct(expenseActual, expensePlanned) },
       savingsVariance: { amount: savingsActual - savingsPlanned, pct: variancePct(savingsActual, savingsPlanned) },
       change: (t('actual', 'income') - t('actual', 'expense') - t('actual', 'saving') - paidEmi) - (total(entries, previousMonth, 'actual', 'income') - total(entries, previousMonth, 'actual', 'expense') - total(entries, previousMonth, 'actual', 'saving') - paidEmiPrev),
-      inc: [t('actual', 'income'), t('planned', 'income')], exp: [t('actual', 'expense'), t('planned', 'expense')], sav: [t('actual', 'saving'), t('planned', 'saving')],
+      inc: [t('actual', 'income'), t('planned', 'income')], exp: [t('actual', 'expense'), t('planned', 'expense')], sav: [savingsActual, savingsPlanned],
       recent,
     };
-  }, [entries, month, loanPayments]);
+  }, [entries, month, loanPayments, savingsPlans, savingsContributions]);
 
   const trendMonths = useMemo(() => Array.from({ length: 6 }, (_, i) => shortMonth(shiftMonth(month, i - 5))), [month]);
 

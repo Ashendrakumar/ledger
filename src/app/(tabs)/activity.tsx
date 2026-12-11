@@ -20,13 +20,16 @@ import { Money } from "@/components/ui/Money";
 import { SwipeActions } from "@/components/ui/SwipeActions";
 import { useEntries } from "@/store/entries";
 import { useLoans } from "@/store/loans";
+import { useSavings } from "@/store/savings";
 import { useUi } from "@/store/ui";
 import { buildSchedule } from "@/lib/emi";
 import { formatINR } from "@/lib/money";
 import { matchesEntryFilter, total, type EntryFilter } from "@/lib/selectors";
+import { savingsMonthSummary, type SavingsMonthRow } from "@/lib/savings";
 import { todayISO } from "@/lib/dates";
 import type { Entry, EntryType } from "@/types";
 import { useDataRefresh } from "@/hooks/useDataRefresh";
+import { SavingsPlanRow } from "@/components/SavingsPlanRow";
 
 const SECTIONS: { type: EntryType; title: string }[] = [
   { type: "income", title: "Income" },
@@ -55,8 +58,18 @@ type Row =
       collapsed: boolean;
       empty: boolean;
     }
+  | {
+      kind: "savingsSection";
+      key: string;
+      title: string;
+      total: number;
+      itemCount: number;
+      collapsed: boolean;
+      empty: boolean;
+    }
   | { kind: "entry"; key: string; entry: Entry; last: boolean }
   | { kind: "emi"; key: string; item: EmiRowItem; last: boolean }
+  | { kind: "savings"; key: string; item: SavingsMonthRow; last: boolean }
   | { kind: "empty"; key: string; entryType?: EntryType };
 
 export default function Activity() {
@@ -66,15 +79,20 @@ export default function Activity() {
   const loans = useLoans((state) => state.loans);
   const payments = useLoans((state) => state.payments);
   const markPayment = useLoans((state) => state.markPayment);
+  const savingsPlans = useSavings((state) => state.plans);
+  const savingsContributions = useSavings((state) => state.contributions);
   const month = useUi((state) => state.month);
   const setMonth = useUi((state) => state.setMonth);
   const [filter, setFilter] = useState<EntryFilter>("all");
   const [q, setQ] = useState("");
-  const [collapsed, setCollapsed] = useState<Record<EntryType | "emi", boolean>>({
+  const [collapsed, setCollapsed] = useState<
+    Record<EntryType | "emi" | "savings", boolean>
+  >({
     income: true,
     expense: true,
     saving: true,
     emi: true,
+    savings: true,
   });
   const [accumulated, setAccumulated] = useState(true);
   const normalizedQuery = q.trim().toLowerCase();
@@ -98,13 +116,47 @@ export default function Activity() {
     [normalizedQuery, amountSearch, amountQuery],
   );
 
+  const linkedSavingsIds = useMemo(
+    () =>
+      new Set(
+        entries
+          .map((entry) => entry.savingsContributionId)
+          .filter((id): id is string => !!id),
+      ),
+    [entries],
+  );
+  // Plan contributions that were recorded without a ledger entry still need to
+  // count in Activity totals; linked ones are already in the saving entries.
+  // Plans with trackLedger disabled are deliberately kept out of the ledger.
+  const unlinkedSavingsActual = useMemo(() => {
+    const trackedPlanIds = new Set(
+      savingsPlans
+        .filter((plan) => plan.trackLedger !== false)
+        .map((plan) => plan.id),
+    );
+    return savingsContributions
+      .filter(
+        (contribution) =>
+          contribution.kind === "actual" &&
+          contribution.month === month &&
+          trackedPlanIds.has(contribution.planId) &&
+          !linkedSavingsIds.has(contribution.id),
+      )
+      .reduce((sum, contribution) => sum + Math.max(0, contribution.amountPaise), 0);
+  }, [savingsPlans, savingsContributions, month, linkedSavingsIds]);
+  const savingsMonth = useMemo(
+    () => savingsMonthSummary(savingsPlans, savingsContributions, month),
+    [savingsPlans, savingsContributions, month],
+  );
+  const savingsRows = savingsMonth.rows;
+
   const actualTotals = useMemo(
     () => ({
       income: total(entries, month, "actual", "income"),
       expense: total(entries, month, "actual", "expense"),
-      saving: total(entries, month, "actual", "saving"),
+      saving: total(entries, month, "actual", "saving") + unlinkedSavingsActual,
     }),
-    [entries, month],
+    [entries, month, unlinkedSavingsActual],
   );
   const emiRows = useMemo(
     () =>
@@ -117,6 +169,9 @@ export default function Activity() {
     () => emiRows.reduce((sum, { row }) => sum + (row.paid ? row.emi : row.paidAmount), 0),
     [emiRows],
   );
+  // Savings contributions that are already recorded are part of actual saving
+  // totals (linked ledger entries or unlinked plan contributions), so they are
+  // subtracted exactly once here.
   const actualLeft =
     actualTotals.income - actualTotals.expense - actualTotals.saving - actualEmiPaid;
 
@@ -210,8 +265,32 @@ export default function Activity() {
         });
       }
     }
+    const savingsSectionCollapsed = !!collapsed.savings;
+    out.push({
+      kind: "savingsSection",
+      key: "section-savings-plans",
+      title: "Savings plans",
+      total: savingsMonth.scheduledPaise,
+      itemCount: savingsRows.length,
+      collapsed: savingsSectionCollapsed,
+      empty: savingsRows.length === 0,
+    });
+    if (!savingsSectionCollapsed) {
+      if (savingsRows.length === 0) {
+        out.push({ kind: "empty", key: "empty-savings-plans" });
+      } else {
+        savingsRows.forEach((item, index) => {
+          out.push({
+            kind: "savings",
+            key: `savings-${item.plan.id}`,
+            item,
+            last: index === savingsRows.length - 1,
+          });
+        });
+      }
+    }
     return out;
-  }, [actualEntries, filter, visibleEntries, collapsed, accumulated, emiRows]);
+  }, [actualEntries, filter, visibleEntries, collapsed, accumulated, emiRows, savingsMonth.scheduledPaise, savingsRows]);
 
   const summary = useMemo(() => {
     return {
@@ -242,7 +321,7 @@ export default function Activity() {
       onDelete={() => confirmDelete(e)}
     />
   );
-  const toggleSection = (type: EntryType | "emi") =>
+  const toggleSection = (type: EntryType | "emi" | "savings") =>
     setCollapsed((state) => ({ ...state, [type]: !state[type] }));
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -288,8 +367,20 @@ export default function Activity() {
                     color: style.fg,
                   };
                 })}
-                secondaryLabel="EMI paid this month"
-                secondaryPaise={actualEmiPaid}
+                secondaryItems={[
+                  {
+                    label: "EMI paid this month",
+                    paise: actualEmiPaid,
+                  },
+                  {
+                    label: "Savings plans left to pay this month",
+                    paise: savingsMonth.remainingPaise,
+                    hint:
+                      savingsMonth.scheduledPaise > 0
+                        ? `of ${formatINR(savingsMonth.scheduledPaise)} due`
+                        : undefined,
+                  },
+                ]}
                 footerLabel="Left after activity"
                 footerPaise={actualLeft}
               />
@@ -376,6 +467,72 @@ export default function Activity() {
                   itemLabel="EMIs"
                   collapsed={item.collapsed}
                   onToggle={() => toggleSection("emi")}
+                />
+              </View>
+            );
+          }
+          if (item.kind === "savingsSection") {
+            const roundedBottom = item.collapsed;
+            return (
+              <View
+                style={{
+                  borderLeftWidth: 1,
+                  borderRightWidth: 1,
+                  borderTopWidth: 1,
+                  borderBottomWidth: roundedBottom ? 1 : 0,
+                  borderColor: colors.border,
+                  borderTopLeftRadius: 20,
+                  borderTopRightRadius: 20,
+                  borderBottomLeftRadius: roundedBottom ? 20 : 0,
+                  borderBottomRightRadius: roundedBottom ? 20 : 0,
+                  overflow: "hidden",
+                  marginBottom: roundedBottom ? 14 : 0,
+                }}
+              >
+                <EntrySectionHeader
+                  title={item.title}
+                  icon="target"
+                  totalPaise={item.total}
+                  tint={colors.savingsTint}
+                  text={colors.savingsText}
+                  itemCount={item.itemCount}
+                  itemLabel="plans"
+                  collapsed={item.collapsed}
+                  onToggle={() => toggleSection("savings")}
+                />
+              </View>
+            );
+          }
+          if (item.kind === "savings") {
+            const roundedBottom = item.last;
+            return (
+              <View
+                style={{
+                  backgroundColor: colors.card,
+                  borderLeftWidth: 1,
+                  borderRightWidth: 1,
+                  borderBottomWidth: 1,
+                  borderColor: colors.border,
+                  borderBottomLeftRadius: roundedBottom ? 20 : 0,
+                  borderBottomRightRadius: roundedBottom ? 20 : 0,
+                  marginBottom: roundedBottom ? 14 : 0,
+                }}
+              >
+                <SavingsPlanRow
+                  plan={item.item.plan}
+                  row={item.item.row}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/savings/[id]",
+                      params: { id: item.item.plan.id },
+                    })
+                  }
+                  onPay={() =>
+                    router.push({
+                      pathname: "/savings-payment",
+                      params: { planId: item.item.plan.id, month },
+                    })
+                  }
                 />
               </View>
             );
@@ -467,7 +624,13 @@ export default function Activity() {
                 }}
               >
                 <AppText color={colors.muted} variant="caption">
-                  {item.key === "empty-emi" ? "No EMIs for this month." : "Nothing recorded."}
+                  {item.key === "empty-emi"
+                    ? "No EMIs for this month."
+                    : item.key === "empty-savings-plans"
+                      ? savingsPlans.length === 0
+                        ? "No savings plans yet. Add one to see its installments."
+                        : "No savings installment scheduled for this month."
+                      : "Nothing recorded."}
                 </AppText>
               </View>
             );

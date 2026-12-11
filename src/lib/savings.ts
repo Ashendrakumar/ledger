@@ -354,3 +354,57 @@ export function aggregateSavings(
 
   return { invested, target, monthlyCommitment, overdue, nextDue, activeCount, maturedCount };
 }
+
+export interface SavingsMonthRow {
+  plan: SavingsPlan;
+  row: SavingsScheduleRow;
+}
+
+export interface SavingsMonthSummary {
+  rows: SavingsMonthRow[];
+  /** Total installments scheduled for active plans in this month. */
+  scheduledPaise: number;
+  /** Actual contributions applied to those installments. */
+  actualPaise: number;
+  /** Contributions already marked as planned. */
+  plannedPaise: number;
+  /** Scheduled amount still unpaid and unplanned. */
+  remainingPaise: number;
+  /** Cash paid toward installments, capped at the scheduled amount. */
+  paidPaise: number;
+}
+
+/**
+ * Scheduled installments for every active plan in one month.
+ *
+ * Plan, Home and Activity all use this so a recurring RD/SIP/PPF/NPS
+ * installment counts as planned savings exactly once on each screen.
+ */
+export function savingsMonthSummary(
+  plans: SavingsPlan[],
+  contributions: SavingsContribution[],
+  month: string,
+  today: Date = new Date(),
+): SavingsMonthSummary {
+  const rows: SavingsMonthRow[] = [];
+  let scheduledPaise = 0;
+  let actualPaise = 0;
+  let plannedPaise = 0;
+  let remainingPaise = 0;
+  let paidPaise = 0;
+
+  for (const plan of plans) {
+    const overview = getSavingsOverview(plan, contributions, today);
+    if (overview.displayStatus !== 'active') continue;
+    const row = overview.schedule.find((item) => item.month === month);
+    if (!row) continue;
+    rows.push({ plan, row });
+    scheduledPaise += row.scheduledPaise;
+    actualPaise += row.actualPaise;
+    plannedPaise += row.plannedPaise;
+    remainingPaise += Math.max(0, row.scheduledPaise - row.actualPaise - row.plannedPaise);
+    paidPaise += Math.min(row.scheduledPaise, row.actualPaise);
+  }
+
+  return { rows, scheduledPaise, actualPaise, plannedPaise, remainingPaise, paidPaise };
+}

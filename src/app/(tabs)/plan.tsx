@@ -28,7 +28,7 @@ import { total, inMonth, matchesEntryFilter, type EntryFilter } from '@/lib/sele
 import { fullMonth, shiftMonth } from '@/lib/dates';
 import { buildSuggestedBudgetEntries } from '@/lib/budgetSuggestion';
 import { buildSchedule } from '@/lib/emi';
-import { buildSavingsSchedule, getSavingsOverview } from '@/lib/savings';
+import { savingsMonthSummary } from '@/lib/savings';
 import { SavingsPlanRow } from '@/components/SavingsPlanRow';
 import { formatINR } from '@/lib/money';
 import type { Entry, EntryType } from '@/types';
@@ -95,28 +95,16 @@ export default function Budget() {
   const emiLeft = emiRows.reduce((a, r) => a + (r.row.paid ? 0 : Math.max(0, r.row.emi - r.row.paidAmount)), 0);
   const emiPaid = emiRows.reduce((a, r) => a + (r.row.paid ? r.row.emi : r.row.paidAmount), 0);
 
-  const savingsRows = useMemo(
-    () =>
-      savingsPlans
-        // Paused, matured and target-complete plans must not keep asking for installments.
-        .filter((plan) => getSavingsOverview(plan, savingsContributions).displayStatus === 'active')
-        .map((plan) => ({
-          plan,
-          row: buildSavingsSchedule(plan, savingsContributions).find((r) => r.month === month),
-        }))
-        .filter((x): x is { plan: (typeof savingsPlans)[number]; row: NonNullable<typeof x.row> } => !!x.row),
+  const savingsMonth = useMemo(
+    () => savingsMonthSummary(savingsPlans, savingsContributions, month),
     [savingsPlans, savingsContributions, month],
   );
-  const savingsTotal = savingsRows.reduce((a, r) => a + r.row.scheduledPaise, 0);
-  const savingsLeft = savingsRows.reduce(
-    (a, r) => a + (r.row.status === 'paid' ? 0 : Math.max(0, r.row.scheduledPaise - r.row.actualPaise - r.row.plannedPaise)),
-    0,
-  );
-  const savingsPaid = savingsRows.reduce(
-    (a, r) => a + Math.min(r.row.scheduledPaise, r.row.actualPaise),
-    0,
-  );
-  const left = t('income') - t('expense') - t('saving') - emiPaid - savingsPaid;
+  const savingsRows = savingsMonth.rows;
+  const savingsTotal = savingsMonth.scheduledPaise;
+  const savingsLeft = savingsMonth.remainingPaise;
+  // Plan installments count as planned savings alongside budget entries.
+  const savingsBudgetTotal = t('saving') + savingsTotal;
+  const left = t('income') - t('expense') - savingsBudgetTotal - emiPaid;
 
   const confirmDelete = (entry: Entry) =>
     Alert.alert('Delete this entry?', `${entry.note || entry.category} will be removed.`, [
@@ -165,7 +153,12 @@ export default function Budget() {
         <AccumulatedSummaryCard
           metrics={GROUPS.map((group) => {
             const style = typeStyle(group.type);
-            return { label: group.title, icon: style.icon, paise: t(group.type), color: style.fg };
+            return {
+              label: group.title,
+              icon: style.icon,
+              paise: group.type === 'saving' ? savingsBudgetTotal : t(group.type),
+              color: style.fg,
+            };
           })}
           secondaryLabel="EMI + savings left to pay this month"
           secondaryPaise={emiLeft + savingsLeft}
