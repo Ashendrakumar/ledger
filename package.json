@@ -54,7 +54,7 @@
     "android:apk:debug": "cd android && ./gradlew assembleDebug",
     "android:apk:release": "cd android && ./gradlew assembleRelease",
     "build:apk": "npx eas-cli@latest build --platform android --profile preview",
-    "update:apk": "npx eas-cli@latest update --channel preview",
+    "update:apk": "npx eas-cli@latest update --channel preview --platform android --auto",
     "build:apk:local": "npm run android:prebuild && npm run android:apk:debug"
   },
   "private": true
