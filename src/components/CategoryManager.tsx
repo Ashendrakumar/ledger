@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, font } from '@/theme';
+import { colors } from '@/theme';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
+import { FormField } from '@/components/ui/FormField';
 import { Sheet } from '@/components/ui/Sheet';
 import { Segmented } from '@/components/ui/Segmented';
 import { SwipableRow } from '@/components/SwipableRow';
@@ -24,18 +25,6 @@ const TYPES: { value: EntryType; label: string }[] = [
   { value: 'expense', label: 'Expenses' },
   { value: 'saving', label: 'Savings' },
 ];
-
-const field = {
-  height: 52,
-  borderRadius: 16,
-  backgroundColor: colors.canvas,
-  borderWidth: 1,
-  borderColor: colors.borderStrong,
-  paddingHorizontal: 14,
-  fontFamily: font.semibold,
-  fontSize: 15,
-  color: colors.text,
-} as const;
 
 interface Props {
   onboarding?: boolean;
@@ -237,15 +226,13 @@ export function CategoryManager({ onboarding = false, onNext }: Props) {
                 <AppText variant="heading" style={{ fontSize: 22 }}>{editingName ? 'Edit category' : 'Add category'}</AppText>
                 <AppText variant="caption" color={colors.muted}>{TYPES.find((item) => item.value === type)?.label}</AppText>
               </View>
-              <TextInput
+              <FormField
                 accessibilityLabel="Category name"
                 value={name}
                 onChangeText={setName}
                 placeholder="Category name"
-                placeholderTextColor={colors.muted}
                 maxLength={40}
                 returnKeyType="done"
-                style={field}
               />
               <View style={{ gap: 8 }}>
                 <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>ASSOCIATE WITH ONE PARENT (OPTIONAL)</AppText>

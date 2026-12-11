@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
-import { colors, font } from '@/theme';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { colors } from '@/theme';
 import { AppText } from './ui/AppText';
 import { DateField } from './ui/DateField';
+import { FormField, FormFieldGroup, decimalOnly } from './ui/FormField';
 import { Button } from './ui/Button';
 import { Sheet } from './ui/Sheet';
 import { labelMonth, todayISO } from '@/lib/dates';
@@ -75,22 +76,18 @@ export function LoanPaymentSheet({
             <AppText variant="heading" style={{ fontSize: 22 }}>{existing ? 'Edit payment' : 'Record payment'}</AppText>
             <AppText variant="caption" color={colors.muted}>{labelMonth(month)} · {loan.name}</AppText>
           </View>
-          <View style={{ gap: 2 }}>
-            <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>AMOUNT</AppText>
-            <TextInput
-              accessibilityLabel="Payment amount in rupees"
-              value={amount}
-              onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
-              placeholder="0"
-              placeholderTextColor={colors.switchOff}
-              keyboardType="decimal-pad"
-              style={{ height: 48, borderRadius: 14, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text }}
-            />
-          </View>
-          <View style={{ gap: 2 }}>
-            <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>DATE</AppText>
+          <FormField
+            label="AMOUNT"
+            accessibilityLabel="Payment amount in rupees"
+            value={amount}
+            onChangeText={setAmount}
+            sanitize={decimalOnly}
+            placeholder="0"
+            keyboardType="decimal-pad"
+          />
+          <FormFieldGroup label="DATE">
             <DateField value={date} onChange={setDate} accessibilityLabel="Choose payment date" invalid={!DATE_RE.test(date)} />
-          </View>
+          </FormFieldGroup>
           <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Counts toward the {labelMonth(month)} installment{existing ? ' · replaces the payment already recorded' : ''}</AppText>
         </ScrollView>
       </KeyboardAvoidingView>

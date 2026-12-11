@@ -9,6 +9,7 @@ import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { DateField } from '@/components/ui/DateField';
+import { FormField, FormFieldGroup } from '@/components/ui/FormField';
 import { Segmented } from '@/components/ui/Segmented';
 import { typeStyle } from '@/components/EntryRow';
 import { useEntries } from '@/store/entries';
@@ -68,17 +69,6 @@ export default function AddEntry() {
   const [date, setDate] = useState(editing?.date ?? smsDate ?? dateForMonth(month));
   const [note, setNote] = useState(editing?.note ?? '');
   const [merchant, setMerchant] = useState(smsMerchant ?? '');
-  const field = {
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: colors.canvas,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 14,
-    fontFamily: font.semibold,
-    fontSize: 15,
-    color: colors.text,
-  } as const;
 
   const { customCategories, hiddenCategories } = useCategories();
   const cats = useMemo(
@@ -235,22 +225,24 @@ export default function AddEntry() {
           </ScrollView>
 
           {kind === 'actual' ? (
-            <DateField value={date} onChange={setDate} accessibilityLabel="Choose entry date" invalid={!dateOk} />
+            <FormFieldGroup label="DATE">
+              <DateField value={date} onChange={setDate} accessibilityLabel="Choose entry date" invalid={!dateOk} />
+            </FormFieldGroup>
           ) : null}
           {isSmsSuggestion ? (
-            <>
-              <AppText variant="label" color={colors.muted}>MERCHANT</AppText>
-              <TextInput accessibilityLabel="Merchant" value={merchant} onChangeText={setMerchant} placeholder="Merchant" placeholderTextColor={colors.muted} style={field} />
-            </>
+            <FormField
+              label="MERCHANT"
+              accessibilityLabel="Merchant"
+              value={merchant}
+              onChangeText={setMerchant}
+              placeholder="Merchant"
+            />
           ) : null}
-          <TextInput
+          <FormField
             accessibilityLabel="Note"
             value={note}
             onChangeText={setNote}
             placeholder="Add a note"
-            placeholderTextColor={colors.muted}
-            selectionColor={colors.primary}
-            style={field}
           />
 
           {editing ? <Button label="Delete entry" variant="danger" onPress={del} /> : null}

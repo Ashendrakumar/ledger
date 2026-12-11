@@ -8,6 +8,7 @@ import { AppText } from '@/components/ui/AppText';
 import { Sheet } from '@/components/ui/Sheet';
 import { SheetActions } from '@/components/ui/SheetActions';
 import { DateField } from '@/components/ui/DateField';
+import { FormField, FormFieldGroup } from '@/components/ui/FormField';
 import { Card } from '@/components/ui/Card';
 import { useLoans } from '@/store/loans';
 import { getLoanOverview } from '@/lib/emi';
@@ -105,22 +106,17 @@ export default function PrepayLoan() {
             </View>
           </View>
 
-          <View style={{ gap: 6 }}>
-            <AppText variant="label" color={colors.muted}>PAYMENT DATE</AppText>
+          <FormFieldGroup label="PAYMENT DATE">
             <DateField value={date} onChange={setDate} accessibilityLabel="Choose payment date" invalid={!dateOk} />
-          </View>
+          </FormFieldGroup>
 
-          <View style={{ gap: 6 }}>
-            <AppText variant="label" color={colors.muted}>NOTE (OPTIONAL)</AppText>
-            <TextInput
-              accessibilityLabel="Note about this prepayment"
-              value={note}
-              onChangeText={setNote}
-              placeholder="e.g. Annual bonus"
-              placeholderTextColor={colors.muted}
-              style={{ height: 48, borderRadius: 14, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text }}
-            />
-          </View>
+          <FormField
+            label="NOTE (OPTIONAL)"
+            accessibilityLabel="Note about this prepayment"
+            value={note}
+            onChangeText={setNote}
+            placeholder="e.g. Annual bonus"
+          />
 
           {sim && sim.interestSaved > 0 ? (
             <Card style={{ backgroundColor: colors.savingsTint, borderColor: 'transparent', flexDirection: 'row', alignItems: 'center', gap: 12 }}>

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
-import { colors, font } from '@/theme';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { colors } from '@/theme';
 import { AppText } from './ui/AppText';
 import { DateField } from './ui/DateField';
+import { FormField, FormFieldGroup, decimalOnly } from './ui/FormField';
 import { Button } from './ui/Button';
 import { Sheet } from './ui/Sheet';
 import { Toggle } from './ui/Toggle';
@@ -116,65 +117,29 @@ export function SavingsContributionSheet({
               {lumpSum ? `Extra deposit · ${labelMonth(installmentMonth)}` : `${labelMonth(installmentMonth)} · ${plan.name}`}
             </AppText>
           </View>
-          <View style={{ gap: 2 }}>
-            <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>
-              AMOUNT
-            </AppText>
-            <TextInput
-              accessibilityLabel="Contribution amount in rupees"
-              value={amount}
-              onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'))}
-              placeholder="0"
-              placeholderTextColor={colors.switchOff}
-              keyboardType="decimal-pad"
-              style={{
-                height: 48,
-                borderRadius: 14,
-                backgroundColor: colors.canvas,
-                borderWidth: 1,
-                borderColor: colors.borderStrong,
-                paddingHorizontal: 14,
-                fontFamily: font.semibold,
-                fontSize: 15,
-                color: colors.text,
-              }}
-            />
-          </View>
-          <View style={{ gap: 2 }}>
-            <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>
-              DATE
-            </AppText>
+          <FormField
+            label="AMOUNT"
+            accessibilityLabel="Contribution amount in rupees"
+            value={amount}
+            onChangeText={setAmount}
+            sanitize={decimalOnly}
+            placeholder="0"
+            keyboardType="decimal-pad"
+          />
+          <FormFieldGroup
+            label="DATE"
+            error={!dateInMonth ? `The date must fall in ${labelMonth(installmentMonth)}.` : undefined}
+          >
             <DateField value={date} onChange={setDate} accessibilityLabel="Choose contribution date" invalid={!DATE_RE.test(date) || !dateInMonth} />
-            {!dateInMonth ? (
-              <AppText variant="caption" color={colors.danger} style={{ fontSize: 12 }}>
-                The date must fall in {labelMonth(installmentMonth)}.
-              </AppText>
-            ) : null}
-          </View>
-          <View style={{ gap: 2 }}>
-            <AppText variant="label" color={colors.muted} style={{ fontSize: 11 }}>
-              NOTE (OPTIONAL)
-            </AppText>
-            <TextInput
-              accessibilityLabel="Contribution note"
-              value={note}
-              onChangeText={setNote}
-              placeholder="e.g. Auto-debit"
-              placeholderTextColor={colors.switchOff}
-              maxLength={120}
-              style={{
-                height: 48,
-                borderRadius: 14,
-                backgroundColor: colors.canvas,
-                borderWidth: 1,
-                borderColor: colors.borderStrong,
-                paddingHorizontal: 14,
-                fontFamily: font.semibold,
-                fontSize: 15,
-                color: colors.text,
-              }}
-            />
-          </View>
+          </FormFieldGroup>
+          <FormField
+            label="NOTE (OPTIONAL)"
+            accessibilityLabel="Contribution note"
+            value={note}
+            onChangeText={setNote}
+            placeholder="e.g. Auto-debit"
+            maxLength={120}
+          />
           {plan.trackLedger !== false ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48 }}>
               <View style={{ flex: 1, gap: 1 }}>

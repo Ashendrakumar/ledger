@@ -1,13 +1,22 @@
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
-import { colors, font } from '@/theme';
+import { colors, isDark } from '@/theme';
 import { Sheet } from '@/components/ui/Sheet';
 import { SheetActions } from '@/components/ui/SheetActions';
 import { AppText } from '@/components/ui/AppText';
 import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
+import {
+  FormChipRow,
+  FormField,
+  FormFieldGroup,
+  FormRow,
+  FormSelectField,
+  decimalOnly,
+  digitsOnly,
+} from '@/components/ui/FormField';
 import { MonthMenu } from '@/components/MonthMenu';
 import { Money } from '@/components/ui/Money';
 import { useLoans } from '@/store/loans';
@@ -16,7 +25,6 @@ import { shiftMonth, monthKey, labelMonth, fullMonth } from '@/lib/dates';
 import { formatINR, toPaise } from '@/lib/money';
 import { buildSchedule, computeLoanTotals } from '@/lib/emi';
 
-const field = { height: 52, borderRadius: 16, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, fontFamily: font.semibold, fontSize: 15, color: colors.text } as const;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const TENURES = [12, 24, 36, 48, 60, 84, 120, 180, 360];
 
@@ -99,65 +107,91 @@ export default function NewLoan() {
             <AppText variant="heading" style={{ fontSize: 22 }}>{editing ? 'Edit loan' : 'Add loan'}</AppText>
           </View>
 
-          <View style={{ gap: 8 }}>
-            <AppText variant="label" color={colors.muted}>QUICK PICK</AppText>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
+          <FormFieldGroup label="QUICK PICK">
+            <FormChipRow>
               {['Home loan', 'Car loan', 'Personal loan', 'Education loan', 'Other'].map((c) => (
-                <Chip key={c} label={c} selected={name === c} icon={<Feather name="credit-card" size={14} color={name === c ? colors.white : colors.muted} />} onPress={() => setName(c)} />
+                <Chip key={c} label={c} selected={name === c} icon={<Feather name="credit-card" size={14} color={name === c ? (isDark() ? colors.ink : colors.white) : colors.muted} />} onPress={() => setName(c)} />
               ))}
-            </ScrollView>
-          </View>
+            </FormChipRow>
+          </FormFieldGroup>
 
-          <View style={{ gap: 6 }}>
-            <AppText variant="label" color={colors.muted}>LOAN NAME</AppText>
-            <TextInput accessibilityLabel="Loan name" value={name} onChangeText={setName} placeholder="e.g. Home loan" placeholderTextColor={colors.muted} style={field} />
-          </View>
+          <FormField
+            label="LOAN NAME"
+            accessibilityLabel="Loan name"
+            value={name}
+            onChangeText={setName}
+            placeholder="e.g. Home loan"
+          />
 
-          <View style={{ gap: 6 }}>
-            <AppText variant="label" color={colors.muted}>LOAN AMOUNT</AppText>
-            <TextInput accessibilityLabel="Loan amount in rupees" value={principal} onChangeText={(t) => setPrincipal(t.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'))} placeholder="0" placeholderTextColor={colors.muted} keyboardType="decimal-pad" style={field} />
-          </View>
+          <FormField
+            label="LOAN AMOUNT"
+            accessibilityLabel="Loan amount in rupees"
+            value={principal}
+            onChangeText={setPrincipal}
+            sanitize={decimalOnly}
+            placeholder="0"
+            keyboardType="decimal-pad"
+          />
 
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <AppText variant="label" color={colors.muted}>INTEREST RATE</AppText>
-              <TextInput accessibilityLabel="Interest rate in percent per year" value={rate} onChangeText={(t) => setRate(t.replace(/[^0-9.]/g, ''))} placeholder="0" placeholderTextColor={colors.muted} keyboardType="decimal-pad" style={field} />
-            </View>
-            <View style={{ flex: 1, gap: 6 }}>
-              <AppText variant="label" color={colors.muted}>TENURE (MONTHS)</AppText>
-              <TextInput accessibilityLabel="Tenure in months" value={tenure} onChangeText={(t) => setTenure(t.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="Months" placeholderTextColor={colors.muted} keyboardType="number-pad" style={field} />
-            </View>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
+          <FormRow>
+            <FormField
+              containerStyle={{ flex: 1 }}
+              label="INTEREST RATE"
+              accessibilityLabel="Interest rate in percent per year"
+              value={rate}
+              onChangeText={setRate}
+              sanitize={decimalOnly}
+              placeholder="0"
+              keyboardType="decimal-pad"
+            />
+            <FormField
+              containerStyle={{ flex: 1 }}
+              label="TENURE (MONTHS)"
+              accessibilityLabel="Tenure in months"
+              value={tenure}
+              onChangeText={setTenure}
+              sanitize={(t) => digitsOnly(t).slice(0, 3)}
+              placeholder="Months"
+              keyboardType="number-pad"
+            />
+          </FormRow>
+          <FormChipRow>
             {TENURES.map((t) => (
               <Chip key={t} label={`${t} mo`} selected={tenure === String(t)} onPress={() => setTenure(String(t))} />
             ))}
-          </ScrollView>
+          </FormChipRow>
 
-          <View style={{ gap: 8 }}>
-            <AppText variant="label" color={colors.muted}>EMI DUE DAY</AppText>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, alignItems: 'center', paddingRight: 4 }}>
+          <FormFieldGroup
+            label="EMI DUE DAY"
+            error={dueDayOk ? undefined : 'Enter a day between 1 and 31.'}
+            hint="Day of the month the EMI falls due (1–31)."
+          >
+            <FormChipRow>
               {[1, 5, 10, 15, 28].map((d) => (
                 <Chip key={d} label={String(d)} selected={dueDay === String(d)} onPress={() => setDueDay(String(d))} />
               ))}
-              <TextInput accessibilityLabel="EMI due day, 1 to 31" value={dueDay} onChangeText={(t) => setDueDay(t.replace(/[^0-9]/g, '').slice(0, 2))} placeholder="Day" placeholderTextColor={colors.muted} keyboardType="number-pad" style={[field, { width: 72, textAlign: 'center' }, !dueDayOk && { borderColor: colors.danger }]} />
-            </ScrollView>
-            <AppText variant="caption" color={dueDayOk ? colors.muted : colors.danger} style={{ fontSize: 12 }}>{dueDayOk ? 'Day of the month the EMI falls due (1–31).' : 'Enter a day between 1 and 31.'}</AppText>
-          </View>
+              <FormField
+                containerStyle={{ width: 72 }}
+                accessibilityLabel="EMI due day, 1 to 31"
+                value={dueDay}
+                onChangeText={setDueDay}
+                sanitize={(t) => digitsOnly(t).slice(0, 2)}
+                placeholder="Day"
+                keyboardType="number-pad"
+                invalid={!dueDayOk}
+                inputStyle={{ textAlign: 'center' }}
+              />
+            </FormChipRow>
+          </FormFieldGroup>
 
-          <View style={{ gap: 6 }}>
-            <AppText variant="label" color={colors.muted}>START MONTH</AppText>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Start month, currently ${monthOk ? fullMonth(startMonth) : startMonth}`}
-              onPress={() => setStartMonthMenu(true)}
-              style={[{ height: 52, borderRadius: 16, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, !monthOk && { borderColor: colors.danger }]}
-            >
-              <AppText variant="body" color={monthOk ? colors.text : colors.danger}>{monthOk ? fullMonth(startMonth) : startMonth}</AppText>
-              <Feather name="calendar" size={18} color={colors.muted} />
-            </Pressable>
-            <AppText variant="caption" color={colors.muted} style={{ fontSize: 12 }}>Select the month the loan starts.</AppText>
-          </View>
+          <FormSelectField
+            label="START MONTH"
+            accessibilityLabel={`Start month, currently ${monthOk ? fullMonth(startMonth) : startMonth}`}
+            value={monthOk ? fullMonth(startMonth) : startMonth}
+            onPress={() => setStartMonthMenu(true)}
+            invalid={!monthOk}
+            hint="Select the month the loan starts."
+          />
 
           {/* Live estimate */}
           <Card style={{ backgroundColor: colors.ink, borderColor: 'transparent', gap: 8 }}>

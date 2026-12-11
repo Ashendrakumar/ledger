@@ -1,7 +1,6 @@
-import { View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
-import { colors, radius } from '@/theme';
-import { AppText } from './ui/AppText';
+import type { ComponentProps } from 'react';
+import type { Feather } from '@expo/vector-icons';
+import { StatusPill, type StatusTone } from './ui/StatusPill';
 
 export type SavingsPillStatus =
   | 'active'
@@ -15,23 +14,27 @@ export type SavingsPillStatus =
   | 'overdue'
   | 'upcoming';
 
-const META: Record<
-  SavingsPillStatus,
-  { label: string; icon: React.ComponentProps<typeof Feather>['name']; fg: string; bg: string }
-> = {
-  active: { label: 'Active', icon: 'trending-up', fg: colors.savings, bg: colors.savingsTint },
-  paused: { label: 'Paused', icon: 'pause-circle', fg: colors.muted, bg: colors.canvas },
-  matured: { label: 'Matured', icon: 'award', fg: colors.income, bg: colors.incomeTint },
-  completed: { label: 'Completed', icon: 'check-circle', fg: colors.income, bg: colors.incomeTint },
-  paid: { label: 'Paid', icon: 'check', fg: colors.income, bg: colors.incomeTint },
-  partial: { label: 'Partial', icon: 'clock', fg: colors.expense, bg: colors.expenseTint },
-  planned: { label: 'Planned', icon: 'calendar', fg: colors.savings, bg: colors.savingsTint },
-  due: { label: 'Due', icon: 'clock', fg: colors.expense, bg: colors.expenseTint },
-  overdue: { label: 'Overdue', icon: 'alert-circle', fg: colors.danger, bg: colors.expenseTint },
-  upcoming: { label: 'Upcoming', icon: 'clock', fg: colors.muted, bg: colors.canvas },
+type Meta = {
+  label: string;
+  icon: ComponentProps<typeof Feather>['name'];
+  tone: StatusTone;
 };
 
-/** Text + icon status pill. Never colour-only, so it stays readable for everyone. */
+/** Status → label/icon/tone. Tones resolve live from the theme inside StatusPill. */
+const META: Record<SavingsPillStatus, Meta> = {
+  active: { label: 'Active', icon: 'trending-up', tone: 'positive' },
+  paused: { label: 'Paused', icon: 'pause-circle', tone: 'neutral' },
+  matured: { label: 'Matured', icon: 'award', tone: 'positive' },
+  completed: { label: 'Completed', icon: 'check-circle', tone: 'positive' },
+  paid: { label: 'Paid', icon: 'check', tone: 'positive' },
+  partial: { label: 'Partial', icon: 'clock', tone: 'warning' },
+  planned: { label: 'Planned', icon: 'calendar', tone: 'info' },
+  due: { label: 'Due', icon: 'clock', tone: 'warning' },
+  overdue: { label: 'Overdue', icon: 'alert-circle', tone: 'danger' },
+  upcoming: { label: 'Upcoming', icon: 'clock', tone: 'neutral' },
+};
+
+/** Text + icon savings status pill. Never colour-only, so it stays readable for everyone. */
 export function SavingsStatusPill({
   status,
   label,
@@ -43,23 +46,11 @@ export function SavingsStatusPill({
 }) {
   const meta = META[status];
   return (
-    <View
-      accessibilityLabel={label ?? meta.label}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        paddingHorizontal: compact ? 7 : 9,
-        paddingVertical: compact ? 3 : 5,
-        borderRadius: radius.pill,
-        backgroundColor: meta.bg,
-        flexShrink: 0,
-      }}
-    >
-      <Feather name={meta.icon} size={compact ? 10 : 11} color={meta.fg} />
-      <AppText variant="caption" color={meta.fg} style={{ fontSize: compact ? 10 : 11 }} numberOfLines={1}>
-        {label ?? meta.label}
-      </AppText>
-    </View>
+    <StatusPill
+      label={label ?? meta.label}
+      icon={meta.icon}
+      tone={meta.tone}
+      compact={compact}
+    />
   );
 }
