@@ -16,9 +16,10 @@ import { useSettings } from '@/store/settings';
 import { GUEST_TRIAL_DURATION_MS, isGuestTrialExpired } from '@/lib/guestTrial';
 import { AppLockGate } from '@/components/AppLockGate';
 import { ToastProvider } from '@/components/ui/Toast';
-import { initEmiReminderSync } from '@/lib/reminders';
+import { initEmiReminderSync, initSavingsReminderSync } from '@/lib/reminders';
 import { initBudgetAlertSync } from '@/lib/budgetAlerts';
 import { flushOnboarding } from '@/lib/onboardingQueue';
+import { migrateLegacyGoals } from '@/lib/savingsMigration';
 import { startDataSync } from '@/lib/dataSync';
 import { isLocalOnlyUserId } from '@/lib/appMode';
 import { startWidgetRefresh } from '@/lib/widgetUpdates';
@@ -94,10 +95,15 @@ export default function RootLayout() {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
-  // EMI reminder scheduling + tap handling. No-ops in Expo Go / without permission.
+  // EMI + savings reminder scheduling and tap handling. No-ops in Expo Go / without permission.
   useEffect(() => initEmiReminderSync(), []);
+  useEffect(() => initSavingsReminderSync(), []);
   useEffect(() => initBudgetAlertSync(), []);
   useEffect(() => startWidgetRefresh(), []);
+  // Import legacy Goals once, then drop the old blob. Safe to run on every launch.
+  useEffect(() => {
+    void migrateLegacyGoals().catch(() => {});
+  }, []);
 
   if (!ready) return null;
 
@@ -127,7 +133,11 @@ export default function RootLayout() {
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="categories" />
                 <Stack.Screen name="quick-actions" options={modalOpts} />
-                <Stack.Screen name="goals" />
+                <Stack.Screen name="savings" />
+                <Stack.Screen name="savings-new" options={modalOpts} />
+                <Stack.Screen name="savings-payment" options={modalOpts} />
+                <Stack.Screen name="savings/[id]" />
+                <Stack.Screen name="savings/[id]/schedule" />
                 <Stack.Screen name="loans" />
                 <Stack.Screen name="loan-new" options={modalOpts} />
                 <Stack.Screen name="loan-prepay" options={modalOpts} />
@@ -135,7 +145,6 @@ export default function RootLayout() {
                 <Stack.Screen name="loan/[id]" />
                 <Stack.Screen name="settings" />
                 <Stack.Screen name="sms-capture" />
-                <Stack.Screen name="goal-new" options={modalOpts} />
                 <Stack.Screen name="add" options={modalOpts} />
                 <Stack.Screen name="breakdown/[type]" options={modalOpts} />
               </Stack.Protected>

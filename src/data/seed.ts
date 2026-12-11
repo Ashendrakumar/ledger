@@ -1,4 +1,4 @@
-import type { Entry, Goal } from '@/types';
+import type { Entry, SavingsContribution, SavingsPlan } from '@/types';
 import { toPaise } from '@/lib/money';
 
 let n = 0;
@@ -39,8 +39,66 @@ const history: Entry[] = [
 
 export const seedEntries: Entry[] = [...history, ...planned, ...actual];
 
-export const seedGoals: Goal[] = [
-  { id: 'g1', name: 'Emergency fund', targetPaise: toPaise(100000), savedPaise: toPaise(60000), targetMonth: '2026-12' },
-  { id: 'g2', name: 'New laptop', targetPaise: toPaise(80000), savedPaise: toPaise(20000), targetMonth: '2027-03' },
-  { id: 'g3', name: 'Family trip', targetPaise: toPaise(40000), savedPaise: toPaise(12000), targetMonth: '2027-05' },
+export const seedSavingsPlans: SavingsPlan[] = [
+  {
+    id: 'sp1',
+    name: 'Emergency fund',
+    type: 'goal',
+    purpose: 'Six months of expenses',
+    institution: 'Bank',
+    startMonth: '2026-10',
+    principalPaise: toPaise(60000),
+    contributionPaise: toPaise(5000),
+    frequency: 'monthly',
+    targetMonth: '2027-06',
+    targetPaise: toPaise(100000),
+    annualRatePct: 0,
+    compounding: 'none',
+    dueDay: 5,
+    remindersEnabled: true,
+    trackLedger: true,
+    ledgerCategory: 'Emergency fund',
+    status: 'active',
+  },
+  {
+    id: 'sp2',
+    name: 'Index fund SIP',
+    type: 'sip',
+    institution: 'AMC',
+    startMonth: '2026-10',
+    principalPaise: toPaise(20000),
+    contributionPaise: toPaise(10000),
+    frequency: 'monthly',
+    annualRatePct: 12,
+    compounding: 'monthly',
+    dueDay: 10,
+    remindersEnabled: true,
+    trackLedger: true,
+    ledgerCategory: 'Investment',
+    status: 'active',
+  },
+  {
+    id: 'sp3',
+    name: 'Bank FD',
+    type: 'fd',
+    institution: 'Bank',
+    startMonth: '2026-10',
+    principalPaise: toPaise(100000),
+    contributionPaise: 0,
+    frequency: 'one-time',
+    tenureMonths: 12,
+    annualRatePct: 7.1,
+    compounding: 'quarterly',
+    remindersEnabled: false,
+    trackLedger: false,
+    ledgerCategory: 'Investment',
+    status: 'active',
+  },
+];
+
+export const seedSavingsContributions: SavingsContribution[] = [
+  { id: 'sc1', planId: 'sp1', month: '2026-10', amountPaise: toPaise(5000), kind: 'actual', date: '2026-10-05' },
+  { id: 'sc2', planId: 'sp1', month: '2026-11', amountPaise: toPaise(5000), kind: 'actual', date: '2026-11-05' },
+  { id: 'sc3', planId: 'sp2', month: '2026-10', amountPaise: toPaise(10000), kind: 'actual', date: '2026-10-10' },
+  { id: 'sc4', planId: 'sp2', month: '2026-11', amountPaise: toPaise(10000), kind: 'actual', date: '2026-11-10' },
 ];

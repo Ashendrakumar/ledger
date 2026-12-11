@@ -42,20 +42,50 @@ const entrySchema = new Schema({
   date: String,
   note: { type: String, maxlength: 500 },
   loanPaymentId: String,
+  savingsContributionId: String,
 }, { timestamps: true, versionKey: false });
 entrySchema.index({ ownerId: 1, clientId: 1 }, { unique: true });
 entrySchema.index({ ownerId: 1, month: 1, kind: 1, type: 1, deletedAt: 1 });
 entrySchema.index({ ownerId: 1, updatedAt: 1 });
 
-const goalSchema = new Schema({
+const savingsPlanSchema = new Schema({
   ...ownedBase,
   name: { type: String, required: true, maxlength: 80 },
-  targetPaise: { type: Number, required: true, min: 1 },
-  savedPaise: { type: Number, required: true, min: 0 },
-  targetMonth: { type: String, required: true },
+  type: { type: String, enum: ['sip', 'rd', 'fd', 'ppf', 'nps', 'goal'], required: true },
+  purpose: { type: String, maxlength: 120 },
+  institution: { type: String, maxlength: 120 },
+  ledgerCategory: { type: String, maxlength: 80 },
+  note: { type: String, maxlength: 500 },
+  startMonth: { type: String, required: true },
+  principalPaise: { type: Number, required: true, min: 0 },
+  contributionPaise: { type: Number, required: true, min: 0 },
+  frequency: { type: String, enum: ['monthly', 'quarterly', 'half-yearly', 'yearly', 'one-time'], required: true },
+  tenureMonths: { type: Number, min: 1, max: 600 },
+  targetMonth: String,
+  targetPaise: { type: Number, min: 0 },
+  annualRatePct: { type: Number, required: true, min: 0, max: 100 },
+  compounding: { type: String, enum: ['monthly', 'quarterly', 'half-yearly', 'yearly', 'simple', 'none'], required: true },
+  dueDay: { type: Number, min: 1, max: 31, default: 5 },
+  remindersEnabled: { type: Boolean, default: true },
+  trackLedger: { type: Boolean, default: true },
+  status: { type: String, enum: ['active', 'paused', 'completed'], default: 'active', required: true },
 }, { timestamps: true, versionKey: false });
-goalSchema.index({ ownerId: 1, clientId: 1 }, { unique: true });
-goalSchema.index({ ownerId: 1, updatedAt: 1 });
+savingsPlanSchema.index({ ownerId: 1, clientId: 1 }, { unique: true });
+savingsPlanSchema.index({ ownerId: 1, updatedAt: 1 });
+
+const savingsContributionSchema = new Schema({
+  ...ownedBase,
+  planId: { type: String, required: true },
+  month: { type: String, required: true },
+  amountPaise: { type: Number, required: true, min: 0 },
+  kind: { type: String, enum: ['actual', 'planned'], required: true },
+  date: String,
+  note: { type: String, maxlength: 500 },
+  lumpSum: { type: Boolean, default: false },
+}, { timestamps: true, versionKey: false });
+savingsContributionSchema.index({ ownerId: 1, clientId: 1 }, { unique: true });
+savingsContributionSchema.index({ ownerId: 1, planId: 1, month: 1, kind: 1, deletedAt: 1 });
+savingsContributionSchema.index({ ownerId: 1, updatedAt: 1 });
 
 const loanSchema = new Schema({
   ...ownedBase,
@@ -104,7 +134,8 @@ export const UserModel = model('User', userSchema);
 export const AuthChallengeModel = model('AuthChallenge', challengeSchema);
 export const RefreshSessionModel = model('RefreshSession', sessionSchema);
 export const EntryModel = model('Entry', entrySchema);
-export const GoalModel = model('Goal', goalSchema);
+export const SavingsPlanModel = model('SavingsPlan', savingsPlanSchema);
+export const SavingsContributionModel = model('SavingsContribution', savingsContributionSchema);
 export const LoanModel = model('Loan', loanSchema);
 export const LoanPaymentModel = model('LoanPayment', loanPaymentSchema);
 export const AuthRateLimitModel = model('AuthRateLimit', authRateLimitSchema);

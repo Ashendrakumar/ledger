@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Model } from 'mongoose';
 import { z } from 'zod';
 import { getActiveUserId } from './authGuard.js';
-import { EntryModel, GoalModel, LoanModel, LoanPaymentModel } from './models.js';
+import { EntryModel, LoanModel, LoanPaymentModel, SavingsContributionModel, SavingsPlanModel } from './models.js';
 import { logValidationFailure } from './validationDebug.js';
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -26,6 +26,7 @@ const entryFields = z.object({
   date: calendarDate.optional(),
   note: z.string().max(500).optional(),
   loanPaymentId: clientId.optional(),
+  savingsContributionId: clientId.optional(),
 }).strict();
 const entrySchema = entryFields.superRefine((value, ctx) => {
   if (value.kind === 'actual' && !value.date) ctx.addIssue({ code: 'custom', path: ['date'], message: 'Actual entries require a date.' });
@@ -33,15 +34,51 @@ const entrySchema = entryFields.superRefine((value, ctx) => {
   if (value.date && value.date.slice(0, 7) !== value.month) ctx.addIssue({ code: 'custom', path: ['month'], message: 'Date and month must match.' });
 });
 
-const goalFields = z.object({
+const savingsPlanFields = z.object({
   ...common,
   name: z.string().trim().min(1).max(80),
-  targetPaise: paise.min(1),
-  savedPaise: paise,
-  targetMonth: z.string().regex(monthPattern),
+  type: z.enum(['sip', 'rd', 'fd', 'ppf', 'nps', 'goal']),
+  purpose: z.string().max(120).optional(),
+  institution: z.string().max(120).optional(),
+  ledgerCategory: z.string().max(80).optional(),
+  note: z.string().max(500).optional(),
+  startMonth: z.string().regex(monthPattern),
+  principalPaise: paise,
+  contributionPaise: paise,
+  frequency: z.enum(['monthly', 'quarterly', 'half-yearly', 'yearly', 'one-time']),
+  tenureMonths: z.number().int().min(1).max(600).optional(),
+  targetMonth: z.string().regex(monthPattern).optional(),
+  targetPaise: paise.optional(),
+  annualRatePct: z.number().finite().min(0).max(100),
+  compounding: z.enum(['monthly', 'quarterly', 'half-yearly', 'yearly', 'simple', 'none']),
+  dueDay: z.number().int().min(1).max(31).optional(),
+  remindersEnabled: z.boolean().optional(),
+  trackLedger: z.boolean().optional(),
+  status: z.enum(['active', 'paused', 'completed']),
 }).strict();
-const goalSchema = goalFields.superRefine((value, ctx) => {
-  if (value.savedPaise > value.targetPaise) ctx.addIssue({ code: 'custom', path: ['savedPaise'], message: 'Saved amount cannot exceed the target.' });
+const savingsPlanSchema = savingsPlanFields.superRefine((value, ctx) => {
+  if (value.type === 'goal' && !value.targetPaise) {
+    ctx.addIssue({ code: 'custom', path: ['targetPaise'], message: 'Goal plans require a target amount.' });
+  }
+  if (value.type === 'goal' && !value.targetMonth) {
+    ctx.addIssue({ code: 'custom', path: ['targetMonth'], message: 'Goal plans require a target month.' });
+  }
+});
+
+const savingsContributionFields = z.object({
+  ...common,
+  planId: clientId,
+  month: z.string().regex(monthPattern),
+  amountPaise: paise,
+  kind: z.enum(['actual', 'planned']),
+  date: calendarDate.optional(),
+  note: z.string().max(500).optional(),
+  lumpSum: z.boolean().optional(),
+}).strict();
+const savingsContributionSchema = savingsContributionFields.superRefine((value, ctx) => {
+  if (value.kind === 'actual' && !value.date) ctx.addIssue({ code: 'custom', path: ['date'], message: 'Actual contributions require a date.' });
+  if (value.kind === 'planned' && value.date) ctx.addIssue({ code: 'custom', path: ['date'], message: 'Planned contributions cannot have a date.' });
+  if (value.date && value.date.slice(0, 7) !== value.month) ctx.addIssue({ code: 'custom', path: ['month'], message: 'Date and month must match.' });
 });
 
 const loanFields = z.object({
@@ -73,8 +110,8 @@ export const paymentSchema = paymentFields.superRefine((value, ctx) => {
   }
 });
 
-type ResourceKind = 'entries' | 'goals' | 'loans' | 'loan-payments';
-type ResourceBody = z.infer<typeof entrySchema> | z.infer<typeof goalSchema> | z.infer<typeof loanSchema> | z.infer<typeof paymentSchema>;
+type ResourceKind = 'entries' | 'savings-plans' | 'savings-contributions' | 'loans' | 'loan-payments';
+type ResourceBody = z.infer<typeof entrySchema> | z.infer<typeof savingsPlanSchema> | z.infer<typeof savingsContributionSchema> | z.infer<typeof loanSchema> | z.infer<typeof paymentSchema>;
 type ResourceModel = Model<any>;
 
 function asApiRecord(row: Record<string, unknown>) {
@@ -99,7 +136,8 @@ const dateQuery = z.string().datetime({ offset: true }).optional();
 export function registerResourceRoutes(app: FastifyInstance) {
   const resources: Array<{ name: ResourceKind; model: ResourceModel; schema: z.ZodTypeAny; fieldsSchema: z.ZodObject<any>; patchSchema: z.ZodTypeAny }> = [
     { name: 'entries', model: EntryModel, schema: entrySchema, fieldsSchema: entryFields, patchSchema: entryFields.omit({ clientId: true }).partial() },
-    { name: 'goals', model: GoalModel, schema: goalSchema, fieldsSchema: goalFields, patchSchema: goalFields.omit({ clientId: true }).partial() },
+    { name: 'savings-plans', model: SavingsPlanModel, schema: savingsPlanSchema, fieldsSchema: savingsPlanFields, patchSchema: savingsPlanFields.omit({ clientId: true }).partial() },
+    { name: 'savings-contributions', model: SavingsContributionModel, schema: savingsContributionSchema, fieldsSchema: savingsContributionFields, patchSchema: savingsContributionFields.omit({ clientId: true }).partial() },
     { name: 'loans', model: LoanModel, schema: loanSchema, fieldsSchema: loanFields, patchSchema: loanFields.omit({ clientId: true }).partial() },
     { name: 'loan-payments', model: LoanPaymentModel, schema: paymentSchema, fieldsSchema: paymentFields, patchSchema: paymentFields.omit({ clientId: true }).partial() },
   ];
@@ -145,10 +183,18 @@ export function registerResourceRoutes(app: FastifyInstance) {
         const loan = await LoanModel.exists({ ownerId, clientId: payment.loanId, deletedAt: { $exists: false } });
         if (!loan) return reply.code(400).send({ error: { code: 'INVALID_LOAN', message: 'Loan was not found for this account.' } });
       }
+      if (resource.name === 'savings-contributions') {
+        const contribution = data as z.infer<typeof savingsContributionSchema>;
+        const plan = await SavingsPlanModel.exists({ ownerId, clientId: contribution.planId, deletedAt: { $exists: false } });
+        if (!plan) return reply.code(400).send({ error: { code: 'INVALID_SAVINGS_PLAN', message: 'Savings plan was not found for this account.' } });
+      }
       if (resource.name === 'entries') {
         const entry = data as z.infer<typeof entrySchema>;
         if (entry.loanPaymentId && !(await LoanPaymentModel.exists({ ownerId, clientId: entry.loanPaymentId, deletedAt: { $exists: false } }))) {
           return reply.code(400).send({ error: { code: 'INVALID_LOAN_PAYMENT', message: 'Loan payment was not found for this account.' } });
+        }
+        if (entry.savingsContributionId && !(await SavingsContributionModel.exists({ ownerId, clientId: entry.savingsContributionId, deletedAt: { $exists: false } }))) {
+          return reply.code(400).send({ error: { code: 'INVALID_SAVINGS_CONTRIBUTION', message: 'Savings contribution was not found for this account.' } });
         }
       }
       const stableId = data.clientId ?? randomUUID();
@@ -216,10 +262,19 @@ export function registerResourceRoutes(app: FastifyInstance) {
         const payment = validated.data as z.infer<typeof paymentSchema>;
         if (!(await LoanModel.exists({ ownerId, clientId: payment.loanId, deletedAt: { $exists: false } }))) return reply.code(400).send({ error: { code: 'INVALID_LOAN' } });
       }
+      if (resource.name === 'savings-contributions') {
+        const contribution = validated.data as z.infer<typeof savingsContributionSchema>;
+        if (!(await SavingsPlanModel.exists({ ownerId, clientId: contribution.planId, deletedAt: { $exists: false } }))) {
+          return reply.code(400).send({ error: { code: 'INVALID_SAVINGS_PLAN' } });
+        }
+      }
       if (resource.name === 'entries') {
         const entry = validated.data as z.infer<typeof entrySchema>;
         if (entry.loanPaymentId && !(await LoanPaymentModel.exists({ ownerId, clientId: entry.loanPaymentId, deletedAt: { $exists: false } }))) {
           return reply.code(400).send({ error: { code: 'INVALID_LOAN_PAYMENT', message: 'Loan payment was not found for this account.' } });
+        }
+        if (entry.savingsContributionId && !(await SavingsContributionModel.exists({ ownerId, clientId: entry.savingsContributionId, deletedAt: { $exists: false } }))) {
+          return reply.code(400).send({ error: { code: 'INVALID_SAVINGS_CONTRIBUTION', message: 'Savings contribution was not found for this account.' } });
         }
       }
       const doc = await resource.model.findOneAndUpdate(
@@ -239,6 +294,12 @@ export function registerResourceRoutes(app: FastifyInstance) {
       }
       if (resource.name === 'loan-payments' && await EntryModel.exists({ ownerId, loanPaymentId: params.id, deletedAt: { $exists: false } })) {
         return reply.code(409).send({ error: { code: 'RECORDS_LINKED', message: 'Delete or unlink the linked ledger entry before deleting this payment.' } });
+      }
+      if (resource.name === 'savings-plans' && await SavingsContributionModel.exists({ ownerId, planId: params.id, deletedAt: { $exists: false } })) {
+        return reply.code(409).send({ error: { code: 'RECORDS_LINKED', message: 'Delete or unlink this plan’s contributions before deleting the plan.' } });
+      }
+      if (resource.name === 'savings-contributions' && await EntryModel.exists({ ownerId, savingsContributionId: params.id, deletedAt: { $exists: false } })) {
+        return reply.code(409).send({ error: { code: 'RECORDS_LINKED', message: 'Delete or unlink the linked ledger entry before deleting this contribution.' } });
       }
       const doc = await resource.model.findOneAndUpdate(
         { ownerId, clientId: params.id, deletedAt: { $exists: false } },

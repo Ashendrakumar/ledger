@@ -14,10 +14,11 @@ import { EmptyState } from '@/components/EmptyState';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
-import { useGoals } from '@/store/goals';
+import { useSavings } from '@/store/savings';
 import { useUi } from '@/store/ui';
 import { balance, balanceTrend, total } from '@/lib/selectors';
 import { aggregateLoans, buildSchedule, dueDayOf } from '@/lib/emi';
+import { aggregateSavings } from '@/lib/savings';
 import { shiftMonth, shortMonth, labelMonth } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 
@@ -28,7 +29,8 @@ export default function Home() {
   const { month, setMonth } = useUi();
   const loans = useLoans((s) => s.loans);
   const loanPayments = useLoans((s) => s.payments);
-  const goals = useGoals((s) => s.goals);
+  const savingsPlans = useSavings((s) => s.plans);
+  const savingsContributions = useSavings((s) => s.contributions);
 
   const d = useMemo(() => {
     const t = (kind: 'actual' | 'planned', type: 'income' | 'expense' | 'saving') => total(entries, month, kind, type);
@@ -99,12 +101,8 @@ export default function Home() {
     return left;
   }, [loans, loanPayments, month]);
 
-  const goalTotals = useMemo(() => {
-    const saved = goals.reduce((a, g) => a + g.savedPaise, 0);
-    const active = goals.filter((g) => g.savedPaise < g.targetPaise);
-    const next = [...active].sort((a, b) => a.targetMonth.localeCompare(b.targetMonth))[0] ?? null;
-    return { saved, count: goals.length, active: active.length, next };
-  }, [goals]);
+  const savingsAgg = useMemo(() => aggregateSavings(savingsPlans, savingsContributions), [savingsPlans, savingsContributions]);
+  const savingsNextPlan = savingsAgg.nextDue ? savingsPlans.find((plan) => plan.id === savingsAgg.nextDue!.planId) : undefined;
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -168,26 +166,35 @@ export default function Home() {
         <Feather name="chevron-right" size={18} color={colors.muted} />
       </Pressable>
 
-      {/* Goals */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Goals" onPress={() => router.push('/goals')}
+      {/* Savings plans */}
+      <Pressable accessibilityRole="button" accessibilityLabel="Savings plans" onPress={() => router.push('/savings')}
         style={{ backgroundColor: colors.savingsTint, borderRadius: radius.card, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: 'rgba(43,91,168,0.14)', alignItems: 'center', justifyContent: 'center' }}>
           <Feather name="target" size={20} color={colors.savings} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="subheading" style={{ fontSize: 15 }}>Goals</AppText>
-          {goalTotals.count === 0 ? (
-            <AppText variant="caption" color={colors.muted}>No goals yet — create one</AppText>
-          ) : (
+          <AppText variant="subheading" style={{ fontSize: 15 }}>Savings plans</AppText>
+          {savingsPlans.length === 0 ? (
+            <AppText variant="caption" color={colors.muted}>No savings plans yet — start a SIP, RD or FD</AppText>
+          ) : savingsAgg.overdue > 0 ? (
+            <AppText variant="caption" color={colors.danger} style={{ fontFamily: 'PlusJakartaSans_700Bold' }} numberOfLines={1}>
+              {savingsAgg.overdue} overdue · {formatINR(savingsAgg.monthlyCommitment)}/mo
+            </AppText>
+          ) : savingsAgg.nextDue ? (
             <AppText variant="caption" color={colors.savingsText} numberOfLines={1}>
-              {goalTotals.active} active{goalTotals.next ?  '·'   : ' · all funded'}
+              Next {formatINR(savingsAgg.nextDue.amountPaise)} · {labelMonth(savingsAgg.nextDue.month)}
+              {savingsNextPlan ? ` · ${savingsNextPlan.name}` : ''}
+            </AppText>
+          ) : (
+            <AppText variant="caption" color={colors.income} numberOfLines={1}>
+              All contributions up to date · {formatINR(savingsAgg.monthlyCommitment)}/mo
             </AppText>
           )}
         </View>
-        {goalTotals.count > 0 ? (
+        {savingsPlans.length > 0 ? (
           <View style={{ alignItems: 'flex-end', gap: 1 }}>
-            <AppText variant="caption" color={colors.textSoft} style={{ fontSize: 11 }}>Saved</AppText>
-            <Money paise={goalTotals.saved} variant="subheading" />
+            <AppText variant="caption" color={colors.textSoft} style={{ fontSize: 11 }}>Invested</AppText>
+            <Money paise={savingsAgg.invested} variant="subheading" />
           </View>
         ) : null}
         <Feather name="chevron-right" size={18} color={colors.muted} />

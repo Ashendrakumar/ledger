@@ -2,18 +2,19 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { Types, type Model } from 'mongoose';
 import { z } from 'zod';
 import { getActiveUserId } from './authGuard.js';
-import { EntryModel, GoalModel, LoanModel, LoanPaymentModel, UserModel } from './models.js';
+import { EntryModel, LoanModel, LoanPaymentModel, SavingsContributionModel, SavingsPlanModel, UserModel } from './models.js';
 import { computeEMI } from './resources.js';
 import { logValidationFailure } from './validationDebug.js';
 
-const models: Array<{ resource: 'entries' | 'goals' | 'loans' | 'loan-payments'; model: Model<any> }> = [
+const models: Array<{ resource: 'entries' | 'savings-plans' | 'savings-contributions' | 'loans' | 'loan-payments'; model: Model<any> }> = [
   { resource: 'entries', model: EntryModel },
-  { resource: 'goals', model: GoalModel },
+  { resource: 'savings-plans', model: SavingsPlanModel },
+  { resource: 'savings-contributions', model: SavingsContributionModel },
   { resource: 'loans', model: LoanModel },
   { resource: 'loan-payments', model: LoanPaymentModel },
 ] as const;
 type ResourceName = (typeof models)[number]['resource'];
-const cursorSchema = z.object({ ownerId: z.string(), updatedAt: z.string().datetime(), resource: z.enum(['entries', 'goals', 'loans', 'loan-payments']), clientId: z.string() });
+const cursorSchema = z.object({ ownerId: z.string(), updatedAt: z.string().datetime(), resource: z.enum(['entries', 'savings-plans', 'savings-contributions', 'loans', 'loan-payments']), clientId: z.string() });
 const encodeCursor = (cursor: z.infer<typeof cursorSchema>) => Buffer.from(JSON.stringify(cursor)).toString('base64url');
 
 function parseCursor(value: string | undefined) {
@@ -39,13 +40,20 @@ export function registerSyncRoutes(app: FastifyInstance) {
     if (!ownerId) return;
     const query = z.object({
       limit: z.coerce.number().int().min(1).max(100).default(100),
-      entriesCursor: z.string().optional(), goalsCursor: z.string().optional(), loansCursor: z.string().optional(), loanPaymentsCursor: z.string().optional(),
+      entriesCursor: z.string().optional(), savingsPlansCursor: z.string().optional(), savingsContributionsCursor: z.string().optional(),
+      loansCursor: z.string().optional(), loanPaymentsCursor: z.string().optional(),
     }).parse(request.query);
     const account = await UserModel.findById(ownerId).select('email displayName status setupCompletedAt createdAt updatedAt').lean();
     if (!account || account.status !== 'active') return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: 'Sign in to continue.' } });
     const resources: Record<string, unknown> = {};
     for (const { resource, model } of models) {
-      const cursorKey = resource === 'loan-payments' ? 'loanPaymentsCursor' : `${resource}Cursor`;
+      const cursorKey = resource === 'loan-payments'
+        ? 'loanPaymentsCursor'
+        : resource === 'savings-plans'
+          ? 'savingsPlansCursor'
+          : resource === 'savings-contributions'
+            ? 'savingsContributionsCursor'
+            : `${resource}Cursor`;
       const after = query[cursorKey as keyof typeof query];
       const rows = await model.find({ ownerId, deletedAt: { $exists: false }, ...(after ? { clientId: { $gt: after } } : {}) }).sort({ clientId: 1 }).limit(query.limit + 1).lean().exec();
       const hasMore = rows.length > query.limit;

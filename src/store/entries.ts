@@ -12,6 +12,8 @@ interface EntriesState {
   remove: (id: string) => void;
   /** Removes the entries linked to any of the given loan payment ids. */
   removeLoanPaymentEntries: (paymentIds: string[]) => void;
+  /** Removes the entries linked to any of the given savings contribution ids. */
+  removeSavingsContributionEntries: (contributionIds: string[]) => void;
   /** Copies planned entries of the previous month into `month`. Returns count. */
   copyPlanFromPrevious: (month: string) => number;  clearAll: () => void;
   loadSample: () => void;
@@ -31,6 +33,12 @@ export const useEntries = create<EntriesState>()(
       remove: (id) => set((s) => ({ entries: s.entries.filter((x) => x.id !== id) })),
       removeLoanPaymentEntries: (paymentIds) =>
         set((s) => ({ entries: s.entries.filter((x) => !(x.loanPaymentId && paymentIds.includes(x.loanPaymentId))) })),
+      removeSavingsContributionEntries: (contributionIds) =>
+        set((s) => ({
+          entries: s.entries.filter(
+            (x) => !(x.savingsContributionId && contributionIds.includes(x.savingsContributionId)),
+          ),
+        })),
       copyPlanFromPrevious: (month) => {
         const prev = shiftMonth(month, -1);
         const source = get().entries.filter((x) => x.kind === 'planned' && x.month === prev);

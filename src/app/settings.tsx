@@ -17,7 +17,7 @@ import { router } from 'expo-router';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
 import { useSettings } from '@/store/settings';
-import { useGoals } from '@/store/goals';
+import { useSavings } from '@/store/savings';
 import { ApiError, authenticatedRequest } from '@/lib/api';
 import { clearAccountDataCache, stopDataSync } from '@/lib/dataSync';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -56,6 +56,8 @@ export default function Settings() {
   const { entries, loadSample, addMany, copyPlanFromPrevious } = useEntries();
   const loans = useLoans((x) => x.loans);
   const loanPayments = useLoans((x) => x.payments);
+  const savingsPlans = useSavings((x) => x.plans);
+  const savingsContributions = useSavings((x) => x.contributions);
   const { month, setMonth } = useUi();
   const mode = s.theme ?? 'auto';
   const [monthMenu, setMonthMenu] = useState(false);
@@ -65,7 +67,7 @@ export default function Settings() {
 
   const exportCsv = async () => {
     try {
-      if (!(await shareCsv(entries, loans, loanPayments))) showError('Sharing is not available on this device.');
+      if (!(await shareCsv(entries, loans, loanPayments, savingsPlans, savingsContributions))) showError('Sharing is not available on this device.');
     } catch {
       showError('Could not export. Please try again.');
     }
@@ -132,7 +134,7 @@ export default function Settings() {
     s.set('billReminders', true);
     setRemindersDenied(!granted);
     if (!granted) {
-      showError('Enable notifications for Ledger to receive EMI reminders.');
+      showError('Enable notifications for Ledger to receive EMI and savings reminders.');
     }
   };
   const toggleBudgetAlerts = async (on: boolean) => {
@@ -167,7 +169,7 @@ export default function Settings() {
           if (user?.id) await AsyncStorage.removeItem(`ledger.pending-onboarding.${user.id}`).catch(() => {});
           useEntries.getState().clearAll();
           useCategories.getState().clear();
-          useGoals.setState({ goals: [] });
+          useSavings.setState({ plans: [], contributions: [] });
           useLoans.setState({ loans: [], payments: [] });
           useSmsCapture.getState().clearAll();
           await signOut();
@@ -224,7 +226,7 @@ export default function Settings() {
       </Group>
 
       <Group title="PLANNING">
-        <Row first label="Goals" onPress={() => router.push('/goals')} />
+        <Row first label="Savings plans" onPress={() => router.push('/savings')} />
         <Row label={`Copy budget from ${fullMonth(shiftMonth(month, -1))}`} onPress={copyPreviousPlan} />
       </Group>
 
@@ -241,8 +243,8 @@ export default function Settings() {
         <Row label="SMS / UPI capture" onPress={() => router.push('/sms-capture')} />
         <Row label="Budget alerts" right={<Toggle label="Budget alerts" value={s.budgetAlerts} onValueChange={(v) => { toggleBudgetAlerts(v).catch(() => {}); }} />} />
         {budgetAlertsDenied ? <Row label="Allow Ledger notifications in system settings to get budget alerts." /> : null}
-        <Row label="Bill reminders" right={<Toggle label="Bill reminders" value={s.billReminders} onValueChange={(v) => { toggleReminders(v).catch(() => {}); }} />} />
-        {remindersDenied ? <Row label="Allow Ledger notifications in system settings to get due-date alerts." /> : null}
+        <Row label="EMI & savings reminders" right={<Toggle label="EMI and savings reminders" value={s.billReminders} onValueChange={(v) => { toggleReminders(v).catch(() => {}); }} />} />
+        {remindersDenied ? <Row label="Allow Ledger notifications in system settings to get EMI and savings due-date alerts." /> : null}
         <Row label="Autopay (informational)" right={<Toggle label="Autopay" value={s.autopay} onValueChange={(v) => s.set('autopay', v)} />} />
       </Group>
 

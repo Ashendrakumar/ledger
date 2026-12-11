@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { config } from './config.js';
-import { AuditEventModel, AuthChallengeModel, AuthRateLimitModel, EntryModel, GoalModel, LoanModel, LoanPaymentModel, RefreshSessionModel, UserModel } from './models.js';
+import { AuditEventModel, AuthChallengeModel, AuthRateLimitModel, EntryModel, LoanModel, LoanPaymentModel, RefreshSessionModel, SavingsContributionModel, SavingsPlanModel, UserModel } from './models.js';
 import { revokeRefreshToken, rotateRefreshToken, sendEmailCode, verifyAccessToken, verifyEmailCode } from './auth.js';
 import { registerResourceRoutes } from './resources.js';
 import { registerSyncRoutes } from './sync.js';
@@ -125,9 +125,10 @@ app.get('/api/v1/me/export', async (request, reply) => {
   const user = await UserModel.findById(userId).select('email displayName setupCompletedAt createdAt updatedAt status').lean();
   if (!user || user.status !== 'active') return reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: 'Sign in to continue.' } });
   const ownerId = new mongoose.Types.ObjectId(userId);
-  const [entries, goals, loans, loanPayments] = await Promise.all([
+  const [entries, savingsPlans, savingsContributions, loans, loanPayments] = await Promise.all([
     EntryModel.find({ ownerId }).select('-_id -ownerId').lean(),
-    GoalModel.find({ ownerId }).select('-_id -ownerId').lean(),
+    SavingsPlanModel.find({ ownerId }).select('-_id -ownerId').lean(),
+    SavingsContributionModel.find({ ownerId }).select('-_id -ownerId').lean(),
     LoanModel.find({ ownerId }).select('-_id -ownerId').lean(),
     LoanPaymentModel.find({ ownerId }).select('-_id -ownerId').lean(),
   ]);
@@ -136,7 +137,7 @@ app.get('/api/v1/me/export', async (request, reply) => {
   return reply.send({
     exportedAt: new Date().toISOString(),
     user: { id: String(user._id), email: user.email, name: user.displayName ?? undefined, setupCompleted: Boolean(user.setupCompletedAt), createdAt: user.createdAt },
-    resources: { entries, goals, loans, loanPayments },
+    resources: { entries, savingsPlans, savingsContributions, loans, loanPayments },
   });
 });
 
@@ -156,7 +157,8 @@ app.delete('/api/v1/me', async (request, reply) => {
   const ownerId = new mongoose.Types.ObjectId(userId);
   const emailKey = createHash('sha256').update(user.email.trim().toLowerCase()).digest('hex');
   await Promise.all([
-    EntryModel.deleteMany({ ownerId }), GoalModel.deleteMany({ ownerId }), LoanModel.deleteMany({ ownerId }),
+    EntryModel.deleteMany({ ownerId }), SavingsPlanModel.deleteMany({ ownerId }), SavingsContributionModel.deleteMany({ ownerId }),
+    LoanModel.deleteMany({ ownerId }),
     LoanPaymentModel.deleteMany({ ownerId }), RefreshSessionModel.deleteMany({ userId: ownerId }),
     AuthChallengeModel.deleteMany({ email: user.email }),
     AuthRateLimitModel.deleteMany({ key: `email:${emailKey}` }),
@@ -173,7 +175,7 @@ const start = async () => {
   await mongoose.connect(config.MONGODB_URI);
   await Promise.all([
     AuthChallengeModel.init(), AuthRateLimitModel.init(), RefreshSessionModel.init(), AuditEventModel.init(),
-    UserModel.init(), EntryModel.init(), GoalModel.init(), LoanModel.init(), LoanPaymentModel.init(),
+    UserModel.init(), EntryModel.init(), SavingsPlanModel.init(), SavingsContributionModel.init(), LoanModel.init(), LoanPaymentModel.init(),
   ]);
   await app.listen({ host: config.HOST, port: config.PORT });
 };

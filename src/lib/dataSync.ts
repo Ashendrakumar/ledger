@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Entry, EntryType, Goal, Loan, LoanPayment } from '@/types';
+import type { Entry, EntryType, Loan, LoanPayment, SavingsContribution, SavingsPlan } from '@/types';
 import { authenticatedRequest, ApiError } from './api';
 import { useEntries } from '@/store/entries';
-import { useGoals } from '@/store/goals';
+import { useSavings } from '@/store/savings';
 import { useLoans } from '@/store/loans';
 import { useSmsCapture, type SmsCaptureState } from '@/store/smsCapture';
 import { useCategories } from '@/store/categories';
@@ -10,8 +10,8 @@ import { useEntrySync } from '@/store/entrySync';
 import { categoryKey, type CategoryDefinition } from './categories';
 import { GUEST_USER_ID, isLocalOnlyUserId } from './appMode';
 
-type Resource = 'entries' | 'goals' | 'loans' | 'loan-payments';
-type DomainRecord = Entry | Goal | Loan | LoanPayment;
+type Resource = 'entries' | 'savings-plans' | 'savings-contributions' | 'loans' | 'loan-payments';
+type DomainRecord = Entry | SavingsPlan | SavingsContribution | Loan | LoanPayment;
 type SmsCaptureSnapshot = Pick<SmsCaptureState, 'enabled' | 'lastScannedAt' | 'suggestions'>;
 type CategorySnapshot = {
   customCategories: Record<EntryType, CategoryDefinition[]>;
@@ -19,7 +19,8 @@ type CategorySnapshot = {
 };
 type Snapshot = {
   entries: Entry[];
-  goals: Goal[];
+  savingsPlans: SavingsPlan[];
+  savingsContributions: SavingsContribution[];
   loans: Loan[];
   payments: LoanPayment[];
   smsCapture: SmsCaptureSnapshot;
@@ -38,7 +39,8 @@ type CollectionPage<T> = { data: T[]; nextCursor: string | null };
 type BootstrapResponse = {
   resources: {
     entries: CollectionPage<RemoteRecord>;
-    goals: CollectionPage<RemoteRecord>;
+    'savings-plans': CollectionPage<RemoteRecord>;
+    'savings-contributions': CollectionPage<RemoteRecord>;
     loans: CollectionPage<RemoteRecord>;
     'loan-payments': CollectionPage<RemoteRecord>;
   };
@@ -52,7 +54,8 @@ const bootstrapKey = (userId: string) => `ledger.sync-bootstrapped.${userId}`;
 const emptyCategoryMap = <T,>(): Record<EntryType, T[]> => ({ expense: [], income: [], saving: [] });
 const emptySnapshot = (): Snapshot => ({
   entries: [],
-  goals: [],
+  savingsPlans: [],
+  savingsContributions: [],
   loans: [],
   payments: [],
   smsCapture: { enabled: false, lastScannedAt: null, suggestions: [] },
@@ -77,7 +80,8 @@ function makeOpId() {
 function currentSnapshot(): Snapshot {
   return {
     entries: useEntries.getState().entries,
-    goals: useGoals.getState().goals,
+    savingsPlans: useSavings.getState().plans,
+    savingsContributions: useSavings.getState().contributions,
     loans: useLoans.getState().loans,
     payments: useLoans.getState().payments,
     smsCapture: {
@@ -96,7 +100,7 @@ function applySnapshot(snapshot: Snapshot) {
   suppressStoreEvents = true;
   try {
     useEntries.setState({ entries: snapshot.entries });
-    useGoals.setState({ goals: snapshot.goals });
+    useSavings.setState({ plans: snapshot.savingsPlans, contributions: snapshot.savingsContributions });
     useLoans.setState({ loans: snapshot.loans, payments: snapshot.payments });
     useSmsCapture.setState(snapshot.smsCapture);
     useCategories.setState(snapshot.categories);
@@ -108,7 +112,7 @@ function applySnapshot(snapshot: Snapshot) {
 async function persistSnapshot(snapshot: Snapshot) {
   await AsyncStorage.multiSet([
     ['ledger.entries', JSON.stringify({ state: { entries: snapshot.entries }, version: 1 })],
-    ['ledger.goals', JSON.stringify({ state: { goals: snapshot.goals }, version: 1 })],
+    ['ledger.savings', JSON.stringify({ state: { plans: snapshot.savingsPlans, contributions: snapshot.savingsContributions }, version: 1 })],
     ['ledger.loans', JSON.stringify({ state: { loans: snapshot.loans, payments: snapshot.payments }, version: 2 })],
     ['ledger.sms-capture', JSON.stringify({ state: snapshot.smsCapture, version: 1 })],
     ['ledger.categories', JSON.stringify({ state: snapshot.categories, version: 2 })],
@@ -116,7 +120,7 @@ async function persistSnapshot(snapshot: Snapshot) {
 }
 
 async function waitForStoreHydration() {
-  const stores = [useEntries, useGoals, useLoans, useSmsCapture, useCategories];
+  const stores = [useEntries, useSavings, useLoans, useSmsCapture, useCategories];
   await Promise.all(stores.map((store) => new Promise<void>((resolve) => {
     if (store.persist.hasHydrated()) {
       resolve();
@@ -133,7 +137,8 @@ function normalizeSnapshot(snapshot: Partial<Snapshot>): Snapshot {
   const empty = emptySnapshot();
   return {
     entries: snapshot.entries ?? empty.entries,
-    goals: snapshot.goals ?? empty.goals,
+    savingsPlans: snapshot.savingsPlans ?? empty.savingsPlans,
+    savingsContributions: snapshot.savingsContributions ?? empty.savingsContributions,
     loans: snapshot.loans ?? empty.loans,
     payments: snapshot.payments ?? empty.payments,
     smsCapture: { ...empty.smsCapture, ...snapshot.smsCapture },
@@ -172,7 +177,8 @@ function mergeCategoryDefinitions(account: CategorySnapshot, guest: CategorySnap
 function mergeSnapshots(account: Snapshot, guest: Snapshot): Snapshot {
   return {
     entries: mergeRows(account.entries, guest.entries),
-    goals: mergeRows(account.goals, guest.goals),
+    savingsPlans: mergeRows(account.savingsPlans, guest.savingsPlans),
+    savingsContributions: mergeRows(account.savingsContributions, guest.savingsContributions),
     loans: mergeRows(account.loans, guest.loans),
     payments: mergeRows(account.payments, guest.payments),
     smsCapture: guest.smsCapture,
@@ -223,6 +229,11 @@ function payloadFor(resource: Resource, record: DomainRecord): Record<string, un
     const { emiPaise: _derivedEmi, ...loanFields } = fields as Loan;
     return { ...loanFields, clientId: id };
   }
+  if (resource === 'savings-plans') {
+    // createdAt/updatedAt are server-managed; the local plan keeps them for UI ordering.
+    const { createdAt: _created, updatedAt: _updated, ...planFields } = fields as SavingsPlan;
+    return { ...planFields, clientId: id };
+  }
   return { ...fields, clientId: id };
 }
 
@@ -263,8 +274,8 @@ async function enqueue(userId: string, resource: Resource, record: DomainRecord,
 function orderChange(a: Change, b: Change) {
   if (a.deleted !== b.deleted) return a.deleted ? -1 : 1;
   const order: Resource[] = a.deleted
-    ? ['entries', 'loan-payments', 'loans', 'goals']
-    : ['loans', 'goals', 'loan-payments', 'entries'];
+    ? ['entries', 'loan-payments', 'loans', 'savings-contributions', 'savings-plans']
+    : ['loans', 'savings-plans', 'savings-contributions', 'loan-payments', 'entries'];
   return order.indexOf(a.resource) - order.indexOf(b.resource);
 }
 
@@ -272,7 +283,8 @@ function withoutServerFields(record: RemoteRecord, resource: Resource): DomainRe
   const { id: remoteId, clientId, createdAt: _created, updatedAt: _updated, deletedAt: _deleted, ownerId: _owner, __v: _version, ...fields } = record;
   const id = String(remoteId ?? clientId ?? '');
   if (resource === 'entries') return { ...fields, id } as unknown as Entry;
-  if (resource === 'goals') return { ...fields, id } as unknown as Goal;
+  if (resource === 'savings-plans') return { ...fields, id } as unknown as SavingsPlan;
+  if (resource === 'savings-contributions') return { ...fields, id } as unknown as SavingsContribution;
   if (resource === 'loans') return { ...fields, id } as unknown as Loan;
   return { ...fields, id } as unknown as LoanPayment;
 }
@@ -282,7 +294,8 @@ async function applyOneRemote(resource: Resource, record: RemoteRecord, deleted 
   if (!id) return;
   const snapshot = currentSnapshot();
   if (resource === 'entries') snapshot.entries = deleted ? snapshot.entries.filter((x) => x.id !== id) : replaceById(snapshot.entries, withoutServerFields(record, resource) as Entry);
-  if (resource === 'goals') snapshot.goals = deleted ? snapshot.goals.filter((x) => x.id !== id) : replaceById(snapshot.goals, withoutServerFields(record, resource) as Goal);
+  if (resource === 'savings-plans') snapshot.savingsPlans = deleted ? snapshot.savingsPlans.filter((x) => x.id !== id) : replaceById(snapshot.savingsPlans, withoutServerFields(record, resource) as SavingsPlan);
+  if (resource === 'savings-contributions') snapshot.savingsContributions = deleted ? snapshot.savingsContributions.filter((x) => x.id !== id) : replaceById(snapshot.savingsContributions, withoutServerFields(record, resource) as SavingsContribution);
   if (resource === 'loans') snapshot.loans = deleted ? snapshot.loans.filter((x) => x.id !== id) : replaceById(snapshot.loans, withoutServerFields(record, resource) as Loan);
   if (resource === 'loan-payments') snapshot.payments = deleted ? snapshot.payments.filter((x) => x.id !== id) : replaceById(snapshot.payments, withoutServerFields(record, resource) as LoanPayment);
   applySnapshot(snapshot);
@@ -354,13 +367,17 @@ async function flushOutbox(userId: string) {
 }
 
 async function fetchBootstrap(userId: string) {
-  const cursors: Record<Resource, string | null> = { entries: null, goals: null, loans: null, 'loan-payments': null };
+  const cursors: Record<Resource, string | null> = { entries: null, 'savings-plans': null, 'savings-contributions': null, loans: null, 'loan-payments': null };
   const completed = new Set<Resource>();
-  const records: Record<Resource, RemoteRecord[]> = { entries: [], goals: [], loans: [], 'loan-payments': [] };
-  while (completed.size < 4) {
+  const records: Record<Resource, RemoteRecord[]> = { entries: [], 'savings-plans': [], 'savings-contributions': [], loans: [], 'loan-payments': [] };
+  while (completed.size < 5) {
     const params = new URLSearchParams({ limit: '100' });
     const cursorParams: Record<Resource, string> = {
-      entries: 'entriesCursor', goals: 'goalsCursor', loans: 'loansCursor', 'loan-payments': 'loanPaymentsCursor',
+      entries: 'entriesCursor',
+      'savings-plans': 'savingsPlansCursor',
+      'savings-contributions': 'savingsContributionsCursor',
+      loans: 'loansCursor',
+      'loan-payments': 'loanPaymentsCursor',
     };
     for (const resource of Object.keys(cursorParams) as Resource[]) {
       if (cursors[resource]) params.set(cursorParams[resource], cursors[resource]!);
@@ -378,7 +395,13 @@ async function fetchBootstrap(userId: string) {
 }
 
 function localRecords(snapshot: Snapshot): Record<Resource, DomainRecord[]> {
-  return { entries: snapshot.entries, goals: snapshot.goals, loans: snapshot.loans, 'loan-payments': snapshot.payments };
+  return {
+    entries: snapshot.entries,
+    'savings-plans': snapshot.savingsPlans,
+    'savings-contributions': snapshot.savingsContributions,
+    loans: snapshot.loans,
+    'loan-payments': snapshot.payments,
+  };
 }
 
 async function enqueueSnapshot(
@@ -417,7 +440,8 @@ async function applyBootstrap(userId: string, records: Record<Resource, RemoteRe
     }
     const values = [...next.values()];
     if (resource === 'entries') snapshot.entries = values as Entry[];
-    if (resource === 'goals') snapshot.goals = values as Goal[];
+    if (resource === 'savings-plans') snapshot.savingsPlans = values as SavingsPlan[];
+    if (resource === 'savings-contributions') snapshot.savingsContributions = values as SavingsContribution[];
     if (resource === 'loans') snapshot.loans = values as Loan[];
     if (resource === 'loan-payments') snapshot.payments = values as LoanPayment[];
   }
@@ -529,7 +553,8 @@ export function startDataSync(userId: string): Promise<() => void> {
     accountControllers.set(userId, controller);
     const unsubscribers = [
       observeStore('entries', (state) => state.entries, useEntries.subscribe),
-      observeStore('goals', (state) => state.goals, useGoals.subscribe),
+      observeStore('savings-plans', (state) => state.plans, useSavings.subscribe),
+      observeStore('savings-contributions', (state) => state.contributions, useSavings.subscribe),
       observeStore('loans', (state) => state.loans, useLoans.subscribe),
       observeStore('loan-payments', (state) => state.payments, useLoans.subscribe),
     ];

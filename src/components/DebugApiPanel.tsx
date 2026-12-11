@@ -61,7 +61,9 @@ export function DebugApiPanel() {
 
   useEffect(() => {
     console.log('[API DEBUG]', JSON.stringify(info, null, 2));
-    runPing();
+    // Defer so the first render settles before the debug ping updates state.
+    const timer = setTimeout(() => { void runPing(); }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

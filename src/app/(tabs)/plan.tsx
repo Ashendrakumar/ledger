@@ -22,11 +22,14 @@ import { typeStyle } from '@/components/EntryRow';
 import { SwipeActions } from '@/components/ui/SwipeActions';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
+import { useSavings } from '@/store/savings';
 import { useUi } from '@/store/ui';
 import { total, inMonth, matchesEntryFilter, type EntryFilter } from '@/lib/selectors';
 import { fullMonth, shiftMonth } from '@/lib/dates';
 import { buildSuggestedBudgetEntries } from '@/lib/budgetSuggestion';
 import { buildSchedule } from '@/lib/emi';
+import { buildSavingsSchedule, getSavingsOverview } from '@/lib/savings';
+import { SavingsPlanRow } from '@/components/SavingsPlanRow';
 import { formatINR } from '@/lib/money';
 import type { Entry, EntryType } from '@/types';
 
@@ -37,6 +40,8 @@ const GROUPS: { type: EntryType; title: string }[] = [
 export default function Budget() {
   const { entries, remove, addMany, copyPlanFromPrevious } = useEntries();
   const { loans, payments } = useLoans();
+  const savingsPlans = useSavings((s) => s.plans);
+  const savingsContributions = useSavings((s) => s.contributions);
   const month = useUi((state) => state.month);
   const setMonth = useUi((state) => state.setMonth);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({
@@ -44,6 +49,7 @@ export default function Budget() {
     expense: true,
     saving: true,
     emi: true,
+    savings: true,
   });
   const [filter, setFilter] = useState<EntryFilter>('all');
   const [query, setQuery] = useState('');
@@ -88,7 +94,29 @@ export default function Budget() {
   const emiTotal = emiRows.reduce((a, r) => a + r.row.emi, 0);
   const emiLeft = emiRows.reduce((a, r) => a + (r.row.paid ? 0 : Math.max(0, r.row.emi - r.row.paidAmount)), 0);
   const emiPaid = emiRows.reduce((a, r) => a + (r.row.paid ? r.row.emi : r.row.paidAmount), 0);
-  const left = t('income') - t('expense') - t('saving') - emiPaid;
+
+  const savingsRows = useMemo(
+    () =>
+      savingsPlans
+        // Paused, matured and target-complete plans must not keep asking for installments.
+        .filter((plan) => getSavingsOverview(plan, savingsContributions).displayStatus === 'active')
+        .map((plan) => ({
+          plan,
+          row: buildSavingsSchedule(plan, savingsContributions).find((r) => r.month === month),
+        }))
+        .filter((x): x is { plan: (typeof savingsPlans)[number]; row: NonNullable<typeof x.row> } => !!x.row),
+    [savingsPlans, savingsContributions, month],
+  );
+  const savingsTotal = savingsRows.reduce((a, r) => a + r.row.scheduledPaise, 0);
+  const savingsLeft = savingsRows.reduce(
+    (a, r) => a + (r.row.status === 'paid' ? 0 : Math.max(0, r.row.scheduledPaise - r.row.actualPaise - r.row.plannedPaise)),
+    0,
+  );
+  const savingsPaid = savingsRows.reduce(
+    (a, r) => a + Math.min(r.row.scheduledPaise, r.row.actualPaise),
+    0,
+  );
+  const left = t('income') - t('expense') - t('saving') - emiPaid - savingsPaid;
 
   const confirmDelete = (entry: Entry) =>
     Alert.alert('Delete this entry?', `${entry.note || entry.category} will be removed.`, [
@@ -139,9 +167,9 @@ export default function Budget() {
             const style = typeStyle(group.type);
             return { label: group.title, icon: style.icon, paise: t(group.type), color: style.fg };
           })}
-          secondaryLabel="EMI left to pay this month"
-          secondaryPaise={emiLeft}
-          secondaryHint={emiTotal > 0 ? `of ${formatINR(emiTotal)} due` : undefined}
+          secondaryLabel="EMI + savings left to pay this month"
+          secondaryPaise={emiLeft + savingsLeft}
+          secondaryHint={emiTotal + savingsTotal > 0 ? `of ${formatINR(emiTotal + savingsTotal)} due` : undefined}
           footerLabel="Left to allocate"
           footerPaise={left}
         />
@@ -236,6 +264,44 @@ export default function Budget() {
             </Pressable>
           );
         })}
+        </Card>
+
+        {/* Savings plans scheduled for the selected month */}
+        <Card style={{ padding: 0, overflow: 'hidden' }}>
+          <EntrySectionHeader
+            title="Savings plans"
+            icon="target"
+            totalPaise={savingsTotal}
+            tint={colors.savingsTint}
+            text={colors.savingsText}
+            itemCount={savingsRows.length}
+            itemLabel="plans"
+            collapsed={!!collapsed.savings}
+            onToggle={() => toggle('savings')}
+          />
+          {collapsed.savings ? null : savingsRows.length === 0 ? (
+            <View style={{ padding: 16, gap: 8 }}>
+              <AppText color={colors.muted} variant="caption">
+                {savingsPlans.length === 0 ? 'No savings plans yet. Add one to see its installments here.' : 'No savings installment scheduled for this month.'}
+              </AppText>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="Open savings plans"
+                onPress={() => router.push('/savings')}
+                style={{ alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' }}
+              >
+                <AppText variant="subheading" color={colors.primary}>Open savings plans →</AppText>
+              </Pressable>
+            </View>
+          ) : savingsRows.map(({ plan, row }) => (
+            <SavingsPlanRow
+              key={plan.id}
+              plan={plan}
+              row={row}
+              onPress={() => router.push({ pathname: '/savings/[id]', params: { id: plan.id } })}
+              onPay={() => router.push({ pathname: '/savings-payment', params: { planId: plan.id, month } })}
+            />
+          ))}
         </Card>
       </> : (
         <View style={{ marginTop: -4 }}>
