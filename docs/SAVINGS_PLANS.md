@@ -1,6 +1,7 @@
 # Savings Plans — Complete Plan (replaces Goals)
 
 **Status:** Implemented (P1-P4). Savings Plans replaces Goals; legacy goals migrate on launch. Quality gates pass (`tsc --noEmit`, `expo lint`, savings engine tests).
+**Updated:** Plan and Activity now present a single **Savings** entity — plan installments render inside the Savings section, not in a separate “Savings plans” card.
 **Scope:** Data model · savings math/projection engine · grants of SIP/RD/FD/PPF/NPS/Goal · list/create/edit/detail/schedule/payment screens · recurring “mark as paid” + ledger integration · Home/Plan/Settings/Insights integration · reminders · offline persistence · sync/backend parity · migration from Goals.
 **Precedent:** Mirrors `docs/LOAN_EMI_PLAN.md` (derived schedules, `LoanPayment`-style installments, `Mark paid` flow, “payments are separate from planned entries” policy).
 
@@ -29,9 +30,9 @@ New products are added later by extending **one registry** (`SAVINGS_PRODUCTS`) 
 
 1. **Single source of truth:** the plan definition + explicit contributions are stored. Schedule, maturity, progress, current value, and statuses are derived (`getSavingsOverview`).
 2. **All money is integer paise.** Rates are percentages (`7.1` = 7.1% p.a.).
-3. **Savings plans are separate from planned ledger entries** (same policy as EMI). The Budget/Plan screen gets its own **“Savings plans”** section; plans are not silently duplicated as `planned` saving entries.
+3. **Savings is one entity in the UI.** Plan installments are rows inside the existing Savings section (Budget/Plan and Activity) rather than a separate “Savings plans” card, and are not duplicated as `planned` saving entries.
 4. **Mark as paid records a `SavingsContribution`** and (when enabled) creates one linked **actual `saving` entry** in the ledger. This avoids double counting: the ledger entry is the cash movement; the contribution is the plan progress.
-5. **Recurring plans appear on the Plan tab with a “Pay” button**, exactly like EMI rows. Tapping records that month’s contribution.
+5. **Recurring plans appear in the Savings section with a “Pay” pill**, styled like the section’s Add badge. Tapping records that month’s contribution and the row switches to a “Paid” badge.
 6. **Nothing is stored redundantly.** `savedPaise`, `emiPaise`, schedule rows, and maturity values are never persisted.
 7. **Old Goals are migrated, not discarded.** `savedPaise` becomes the plan’s opening invested amount; the Goals screens/store are removed.
 

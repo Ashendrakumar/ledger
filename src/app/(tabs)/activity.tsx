@@ -26,6 +26,7 @@ import { buildSchedule } from "@/lib/emi";
 import { formatINR } from "@/lib/money";
 import { matchesEntryFilter, total, type EntryFilter } from "@/lib/selectors";
 import { savingsMonthSummary, type SavingsMonthRow } from "@/lib/savings";
+import { saveSavingsPayment } from "@/lib/savingsLedger";
 import { todayISO } from "@/lib/dates";
 import type { Entry, EntryType } from "@/types";
 import { useDataRefresh } from "@/hooks/useDataRefresh";
@@ -58,15 +59,6 @@ type Row =
       collapsed: boolean;
       empty: boolean;
     }
-  | {
-      kind: "savingsSection";
-      key: string;
-      title: string;
-      total: number;
-      itemCount: number;
-      collapsed: boolean;
-      empty: boolean;
-    }
   | { kind: "entry"; key: string; entry: Entry; last: boolean }
   | { kind: "emi"; key: string; item: EmiRowItem; last: boolean }
   | { kind: "savings"; key: string; item: SavingsMonthRow; last: boolean }
@@ -86,13 +78,12 @@ export default function Activity() {
   const [filter, setFilter] = useState<EntryFilter>("all");
   const [q, setQ] = useState("");
   const [collapsed, setCollapsed] = useState<
-    Record<EntryType | "emi" | "savings", boolean>
+    Record<EntryType | "emi", boolean>
   >({
     income: true,
     expense: true,
     saving: true,
     emi: true,
-    savings: true,
   });
   const [accumulated, setAccumulated] = useState(true);
   const normalizedQuery = q.trim().toLowerCase();
@@ -182,6 +173,38 @@ export default function Activity() {
         .sort((a, b) => (b.date ?? b.month).localeCompare(a.date ?? a.month)),
     [entries, month],
   );
+  // A plan installment row already represents its linked saving entry, so hide
+  // those entries inside the Savings section to avoid showing the same money twice.
+  const contributionPlanId = useMemo(
+    () => new Map(savingsContributions.map((item) => [item.id, item.planId])),
+    [savingsContributions],
+  );
+  const displayedPlanIds = useMemo(
+    () => new Set(savingsRows.map(({ plan }) => plan.id)),
+    [savingsRows],
+  );
+  const sectionEntriesOf = useCallback(
+    (type: EntryType) => {
+      const list = actualEntries.filter((entry) => entry.type === type);
+      if (type !== "saving") return list;
+      return list.filter((entry) => {
+        if (!entry.savingsContributionId) return true;
+        const planId = contributionPlanId.get(entry.savingsContributionId);
+        return !planId || !displayedPlanIds.has(planId);
+      });
+    },
+    [actualEntries, contributionPlanId, displayedPlanIds],
+  );
+  const paySavings = useCallback(({ plan, row }: SavingsMonthRow) => {
+    const amountPaise = Math.max(0, row.scheduledPaise - row.actualPaise - row.plannedPaise);
+    if (amountPaise <= 0) return;
+    saveSavingsPayment({
+      plan,
+      month: row.month,
+      amountPaise,
+      addToLedger: plan.trackLedger !== false,
+    });
+  }, []);
   const visibleEntries = useMemo(
     () =>
       actualEntries
@@ -205,25 +228,26 @@ export default function Activity() {
     const out: Row[] = [];
     for (const section of SECTIONS) {
       if (filter !== "all" && filter !== section.type) continue;
-      const sectionEntries = actualEntries.filter(
-        (entry) => entry.type === section.type,
-      );
+      const sectionEntries = sectionEntriesOf(section.type);
+      const isSavings = section.type === "saving";
+      const planRows = isSavings ? savingsRows : [];
+      const itemCount = sectionEntries.length + planRows.length;
       const isCollapsed = collapsed[section.type];
+      const sectionTotal = isSavings
+        ? actualTotals.saving
+        : sectionEntries.reduce((sum, entry) => sum + entry.amountPaise, 0);
       out.push({
         kind: "section",
         key: `section-${section.type}`,
         type: section.type,
         title: section.title,
-        total: sectionEntries.reduce(
-          (sum, entry) => sum + entry.amountPaise,
-          0,
-        ),
-        itemCount: sectionEntries.length,
+        total: sectionTotal,
+        itemCount,
         collapsed: isCollapsed,
-        empty: sectionEntries.length === 0,
+        empty: itemCount === 0,
       });
       if (isCollapsed) continue;
-      if (sectionEntries.length === 0) {
+      if (itemCount === 0) {
         out.push({
           kind: "empty",
           key: `empty-${section.type}`,
@@ -231,14 +255,24 @@ export default function Activity() {
         });
         continue;
       }
-      sectionEntries.forEach((entry, index) => {
-        out.push({
-          kind: "entry",
-          key: entry.id,
-          entry,
-          last: index === sectionEntries.length - 1,
+      if (isSavings) {
+        const combined: Extract<Row, { last: boolean }>[] = [
+          ...sectionEntries.map((entry) => ({ kind: "entry" as const, key: entry.id, entry, last: false })),
+          ...planRows.map((item) => ({ kind: "savings" as const, key: `savings-${item.plan.id}`, item, last: false })),
+        ];
+        combined.forEach((row, index) =>
+          out.push({ ...row, last: index === combined.length - 1 }),
+        );
+      } else {
+        sectionEntries.forEach((entry, index) => {
+          out.push({
+            kind: "entry",
+            key: entry.id,
+            entry,
+            last: index === sectionEntries.length - 1,
+          });
         });
-      });
+      }
     }
 
     const emiSectionCollapsed = !!collapsed.emi;
@@ -265,32 +299,8 @@ export default function Activity() {
         });
       }
     }
-    const savingsSectionCollapsed = !!collapsed.savings;
-    out.push({
-      kind: "savingsSection",
-      key: "section-savings-plans",
-      title: "Savings plans",
-      total: savingsMonth.scheduledPaise,
-      itemCount: savingsRows.length,
-      collapsed: savingsSectionCollapsed,
-      empty: savingsRows.length === 0,
-    });
-    if (!savingsSectionCollapsed) {
-      if (savingsRows.length === 0) {
-        out.push({ kind: "empty", key: "empty-savings-plans" });
-      } else {
-        savingsRows.forEach((item, index) => {
-          out.push({
-            kind: "savings",
-            key: `savings-${item.plan.id}`,
-            item,
-            last: index === savingsRows.length - 1,
-          });
-        });
-      }
-    }
     return out;
-  }, [actualEntries, filter, visibleEntries, collapsed, accumulated, emiRows, savingsMonth.scheduledPaise, savingsRows]);
+  }, [actualTotals.saving, filter, visibleEntries, collapsed, accumulated, emiRows, savingsRows, sectionEntriesOf]);
 
   const summary = useMemo(() => {
     return {
@@ -321,7 +331,7 @@ export default function Activity() {
       onDelete={() => confirmDelete(e)}
     />
   );
-  const toggleSection = (type: EntryType | "emi" | "savings") =>
+  const toggleSection = (type: EntryType | "emi") =>
     setCollapsed((state) => ({ ...state, [type]: !state[type] }));
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -367,20 +377,8 @@ export default function Activity() {
                     color: style.fg,
                   };
                 })}
-                secondaryItems={[
-                  {
-                    label: "EMI paid this month",
-                    paise: actualEmiPaid,
-                  },
-                  {
-                    label: "Savings plans left to pay this month",
-                    paise: savingsMonth.remainingPaise,
-                    hint:
-                      savingsMonth.scheduledPaise > 0
-                        ? `of ${formatINR(savingsMonth.scheduledPaise)} due`
-                        : undefined,
-                  },
-                ]}
+                secondaryLabel="EMI paid this month"
+                secondaryPaise={actualEmiPaid}
                 footerLabel="Left after activity"
                 footerPaise={actualLeft}
               />
@@ -471,38 +469,6 @@ export default function Activity() {
               </View>
             );
           }
-          if (item.kind === "savingsSection") {
-            const roundedBottom = item.collapsed;
-            return (
-              <View
-                style={{
-                  borderLeftWidth: 1,
-                  borderRightWidth: 1,
-                  borderTopWidth: 1,
-                  borderBottomWidth: roundedBottom ? 1 : 0,
-                  borderColor: colors.border,
-                  borderTopLeftRadius: 20,
-                  borderTopRightRadius: 20,
-                  borderBottomLeftRadius: roundedBottom ? 20 : 0,
-                  borderBottomRightRadius: roundedBottom ? 20 : 0,
-                  overflow: "hidden",
-                  marginBottom: roundedBottom ? 14 : 0,
-                }}
-              >
-                <EntrySectionHeader
-                  title={item.title}
-                  icon="target"
-                  totalPaise={item.total}
-                  tint={colors.savingsTint}
-                  text={colors.savingsText}
-                  itemCount={item.itemCount}
-                  itemLabel="plans"
-                  collapsed={item.collapsed}
-                  onToggle={() => toggleSection("savings")}
-                />
-              </View>
-            );
-          }
           if (item.kind === "savings") {
             const roundedBottom = item.last;
             return (
@@ -527,12 +493,7 @@ export default function Activity() {
                       params: { id: item.item.plan.id },
                     })
                   }
-                  onPay={() =>
-                    router.push({
-                      pathname: "/savings-payment",
-                      params: { planId: item.item.plan.id, month },
-                    })
-                  }
+                  onPay={() => paySavings(item.item)}
                 />
               </View>
             );
@@ -626,11 +587,7 @@ export default function Activity() {
                 <AppText color={colors.muted} variant="caption">
                   {item.key === "empty-emi"
                     ? "No EMIs for this month."
-                    : item.key === "empty-savings-plans"
-                      ? savingsPlans.length === 0
-                        ? "No savings plans yet. Add one to see its installments."
-                        : "No savings installment scheduled for this month."
-                      : "Nothing recorded."}
+                    : "Nothing recorded."}
                 </AppText>
               </View>
             );
@@ -691,6 +648,7 @@ export default function Activity() {
               >
                 <EntryCardRow
                   entry={item.entry}
+                  hideIcon={item.entry.type === "saving"}
                   onPress={() =>
                     router.push({
                       pathname: "/add",

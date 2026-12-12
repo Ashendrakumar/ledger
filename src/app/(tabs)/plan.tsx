@@ -29,6 +29,7 @@ import { fullMonth, shiftMonth } from '@/lib/dates';
 import { buildSuggestedBudgetEntries } from '@/lib/budgetSuggestion';
 import { buildSchedule } from '@/lib/emi';
 import { savingsMonthSummary } from '@/lib/savings';
+import { saveSavingsPayment } from '@/lib/savingsLedger';
 import { SavingsPlanRow } from '@/components/SavingsPlanRow';
 import { formatINR } from '@/lib/money';
 import type { Entry, EntryType } from '@/types';
@@ -49,7 +50,6 @@ export default function Budget() {
     expense: true,
     saving: true,
     emi: true,
-    savings: true,
   });
   const [filter, setFilter] = useState<EntryFilter>('all');
   const [query, setQuery] = useState('');
@@ -101,10 +101,20 @@ export default function Budget() {
   );
   const savingsRows = savingsMonth.rows;
   const savingsTotal = savingsMonth.scheduledPaise;
-  const savingsLeft = savingsMonth.remainingPaise;
   // Plan installments count as planned savings alongside budget entries.
   const savingsBudgetTotal = t('saving') + savingsTotal;
   const left = t('income') - t('expense') - savingsBudgetTotal - emiPaid;
+
+  const paySavings = ({ plan, row }: (typeof savingsRows)[number]) => {
+    const amountPaise = Math.max(0, row.scheduledPaise - row.actualPaise - row.plannedPaise);
+    if (amountPaise <= 0) return;
+    saveSavingsPayment({
+      plan,
+      month: row.month,
+      amountPaise,
+      addToLedger: plan.trackLedger !== false,
+    });
+  };
 
   const confirmDelete = (entry: Entry) =>
     Alert.alert('Delete this entry?', `${entry.note || entry.category} will be removed.`, [
@@ -160,9 +170,9 @@ export default function Budget() {
               color: style.fg,
             };
           })}
-          secondaryLabel="EMI + savings left to pay this month"
-          secondaryPaise={emiLeft + savingsLeft}
-          secondaryHint={emiTotal + savingsTotal > 0 ? `of ${formatINR(emiTotal + savingsTotal)} due` : undefined}
+          secondaryLabel="EMI left to pay this month"
+          secondaryPaise={emiLeft}
+          secondaryHint={emiTotal > 0 ? `of ${formatINR(emiTotal)} due` : undefined}
           footerLabel="Left to allocate"
           footerPaise={left}
         />
@@ -181,12 +191,25 @@ export default function Budget() {
       {accumulated ? <>
         {GROUPS.map((g) => {
           const rows = planned.filter((entry) => entry.type === g.type);
+          const isSavings = g.type === 'saving';
+          const planRows = isSavings ? savingsRows : [];
+          const rowCount = rows.length + planRows.length;
           const s = typeStyle(g.type);
           const closed = !!collapsed[g.type];
           return (
             <Card key={g.type} style={{ padding: 0, overflow: 'hidden' }}>
-              <EntrySectionHeader title={g.title} icon={s.icon} totalPaise={t(g.type)} tint={s.tint} text={s.text} itemCount={rows.length} collapsed={closed} onToggle={() => toggle(g.type)} />
-              {closed ? null : rows.length === 0 ? (
+              <EntrySectionHeader
+                title={g.title}
+                icon={s.icon}
+                totalPaise={isSavings ? savingsBudgetTotal : t(g.type)}
+                tint={s.tint}
+                text={s.text}
+                itemCount={rowCount}
+                itemLabel={isSavings ? 'items' : undefined}
+                collapsed={closed}
+                onToggle={() => toggle(g.type)}
+              />
+              {closed ? null : rowCount === 0 ? (
                 <View style={{ minHeight: 62, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                   <AppText color={colors.muted} variant="caption">Nothing budgeted.</AppText>
                   <Pressable
@@ -199,16 +222,29 @@ export default function Budget() {
                     <AppText variant="caption" color={s.text} style={{ fontSize: 12 }}>Add</AppText>
                   </Pressable>
                 </View>
-              ) : rows.map((entry) => (
-                <SwipableRow
-                  key={entry.id}
-                  renderRightActions={() => actions(entry)}
-                  overshootRight={false}
-                  containerStyle={{ overflow: 'hidden' }}
-                >
-                  <AccumulatedEntryRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
-                </SwipableRow>
-              ))}
+              ) : (
+                <>
+                  {rows.map((entry) => (
+                    <SwipableRow
+                      key={entry.id}
+                      renderRightActions={() => actions(entry)}
+                      overshootRight={false}
+                      containerStyle={{ overflow: 'hidden' }}
+                    >
+                      <AccumulatedEntryRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
+                    </SwipableRow>
+                  ))}
+                  {planRows.map(({ plan, row }) => (
+                    <SavingsPlanRow
+                      key={`${plan.id}:${row.month}`}
+                      plan={plan}
+                      row={row}
+                      onPress={() => router.push({ pathname: '/savings/[id]', params: { id: plan.id } })}
+                      onPay={() => paySavings({ plan, row })}
+                    />
+                  ))}
+                </>
+              )}
             </Card>
           );
         })}
@@ -246,9 +282,6 @@ export default function Budget() {
               onPress={() => router.push({ pathname: '/loan/[id]', params: { id: loan.id } })}
               style={{ minHeight: 56, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, borderTopColor: colors.border }}
             >
-              <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: 'rgba(184,70,10,0.14)', alignItems: 'center', justifyContent: 'center' }}>
-                <Feather name="credit-card" size={17} color={colors.expense} />
-              </View>
               <View style={{ flex: 1, gap: 1 }}>
                 <AppText variant="body" style={{ fontSize: 14 }} numberOfLines={1}>{loan.name}</AppText>
                 <AppText variant="caption" color={statusColor} style={{ fontSize: 12 }}>{statusText} · {loan.annualRatePct}% p.a.</AppText>
@@ -257,44 +290,6 @@ export default function Budget() {
             </Pressable>
           );
         })}
-        </Card>
-
-        {/* Savings plans scheduled for the selected month */}
-        <Card style={{ padding: 0, overflow: 'hidden' }}>
-          <EntrySectionHeader
-            title="Savings plans"
-            icon="target"
-            totalPaise={savingsTotal}
-            tint={colors.savingsTint}
-            text={colors.savingsText}
-            itemCount={savingsRows.length}
-            itemLabel="plans"
-            collapsed={!!collapsed.savings}
-            onToggle={() => toggle('savings')}
-          />
-          {collapsed.savings ? null : savingsRows.length === 0 ? (
-            <View style={{ padding: 16, gap: 8 }}>
-              <AppText color={colors.muted} variant="caption">
-                {savingsPlans.length === 0 ? 'No savings plans yet. Add one to see its installments here.' : 'No savings installment scheduled for this month.'}
-              </AppText>
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel="Open savings plans"
-                onPress={() => router.push('/savings')}
-                style={{ alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' }}
-              >
-                <AppText variant="subheading" color={colors.primary}>Open savings plans →</AppText>
-              </Pressable>
-            </View>
-          ) : savingsRows.map(({ plan, row }) => (
-            <SavingsPlanRow
-              key={plan.id}
-              plan={plan}
-              row={row}
-              onPress={() => router.push({ pathname: '/savings/[id]', params: { id: plan.id } })}
-              onPay={() => router.push({ pathname: '/savings-payment', params: { planId: plan.id, month } })}
-            />
-          ))}
         </Card>
       </> : (
         <View style={{ marginTop: -4 }}>

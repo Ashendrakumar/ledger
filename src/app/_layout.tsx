@@ -23,7 +23,7 @@ import { migrateLegacyGoals } from '@/lib/savingsMigration';
 import { startDataSync } from '@/lib/dataSync';
 import { isLocalOnlyUserId } from '@/lib/appMode';
 import { startWidgetRefresh } from '@/lib/widgetUpdates';
-import { DebugApiPanel } from '@/components/DebugApiPanel';
+// import { DebugApiPanel } from '@/components/DebugApiPanel';
 
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -151,7 +151,7 @@ export default function RootLayout() {
             </Stack.Protected>
           </Stack.Protected>
         </Stack>
-        <DebugApiPanel />
+        {/* <DebugApiPanel /> */}
         <AppLockGate />
         </ToastProvider>
       </SafeAreaProvider>

@@ -32,7 +32,9 @@ export function EntrySectionHeader({
       ? `${itemCount} ${itemCount === 1 ? 'EMI' : 'EMIs'}`
       : itemLabel === 'plans'
         ? `${itemCount} ${itemCount === 1 ? 'plan' : 'plans'}`
-        : `${itemCount} ${itemCount === 1 ? 'entry' : 'entries'}`;
+        : itemLabel === 'items'
+          ? `${itemCount} ${itemCount === 1 ? 'item' : 'items'}`
+          : `${itemCount} ${itemCount === 1 ? 'entry' : 'entries'}`;
 
   return (
     <Pressable

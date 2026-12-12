@@ -56,9 +56,6 @@ export function SavingsPlanRow({
       onPress={onPress}
       style={{ minHeight: 62, paddingHorizontal: 16, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 11, borderTopWidth: 1, borderTopColor: colors.border }}
     >
-      <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: tone.tint, alignItems: 'center', justifyContent: 'center' }}>
-        <Feather name={product.icon} size={17} color={tone.fg} />
-      </View>
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <AppText variant="body" style={{ fontSize: 14 }} numberOfLines={1}>
           {plan.name}
@@ -70,28 +67,47 @@ export function SavingsPlanRow({
           </AppText>
         </View>
       </View>
-      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+      <View style={{ alignItems: 'flex-end', gap: 5 }}>
         <Money paise={row.scheduledPaise} variant="subheading" style={{ fontSize: 14 }} />
-        {status !== 'paid' ? (
+        {status === 'paid' ? (
+          <View
+            style={{
+              minHeight: 36,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              paddingHorizontal: 11,
+              borderRadius: 999,
+              backgroundColor: colors.incomeTint,
+            }}
+          >
+            <Feather name="check" size={14} color={colors.income} />
+            <AppText variant="caption" color={colors.income} style={{ fontSize: 12 }}>
+              Paid
+            </AppText>
+          </View>
+        ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Record ${plan.name} contribution for this month`}
+            accessibilityLabel={`Pay ${plan.name} contribution for this month`}
             onPress={onPay}
             style={({ pressed }) => ({
-              height: 44,
-              minWidth: 58,
-              paddingHorizontal: 10,
-              borderRadius: 12,
-              backgroundColor: pressed ? tone.tint : tone.fg,
+              minHeight: 36,
+              flexDirection: 'row',
               alignItems: 'center',
-              justifyContent: 'center',
+              gap: 5,
+              paddingHorizontal: 11,
+              borderRadius: 999,
+              backgroundColor: tone.tint,
+              opacity: pressed ? 0.7 : 1,
             })}
           >
-            <AppText variant="caption" color={colors.white} style={{ fontSize: 11 }}>
+            <Feather name="check" size={14} color={tone.text} />
+            <AppText variant="caption" color={tone.text} style={{ fontSize: 12 }}>
               Pay
             </AppText>
           </Pressable>
-        ) : null}
+        )}
       </View>
     </Pressable>
   );
