@@ -17,6 +17,7 @@ import { useUi } from '@/store/ui';
 import { balance, byCategory, total, unlinkedSavingsTotal } from '@/lib/selectors';
 import type { CategoryRow } from '@/lib/selectors';
 import { defaultLedgerCategoryFor } from '@/lib/savingsProducts';
+import { savingsMonthSummary } from '@/lib/savings';
 import { iconFor } from '@/lib/categories';
 import { fullMonth, labelMonth } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
@@ -41,17 +42,26 @@ export default function Breakdown() {
     if (isTotalBalance) return [];
     const base = byCategory(entries, month, type);
     if (type !== 'saving') return base;
-    // Recorded contributions that were never posted to the ledger still count as savings activity.
-    const linked = new Set(entries.map((entry) => entry.savingsContributionId).filter((id): id is string => !!id));
     const planById = new Map(savingsPlans.map((plan) => [plan.id, plan]));
     const byName = new Map<string, CategoryRow>(base.map((row) => [row.category, { ...row }]));
+    const categoryOf = (planId: string) => {
+      const plan = planById.get(planId);
+      return plan?.ledgerCategory?.trim() || defaultLedgerCategoryFor(plan?.type ?? 'goal');
+    };
+    const rowFor = (category: string) => {
+      const row = byName.get(category) ?? { category, planned: 0, actual: 0 };
+      byName.set(category, row);
+      return row;
+    };
+    // Scheduled installments are this month's savings budget, exactly as on the Home Savings card.
+    for (const { plan, row } of savingsMonthSummary(savingsPlans, savingsContributions, month).rows) {
+      rowFor(categoryOf(plan.id)).planned += Math.max(0, row.scheduledPaise);
+    }
+    // Recorded contributions that were never posted to the ledger still count as savings activity.
+    const linked = new Set(entries.map((entry) => entry.savingsContributionId).filter((id): id is string => !!id));
     for (const contribution of savingsContributions) {
       if (contribution.kind !== 'actual' || contribution.month !== month || linked.has(contribution.id)) continue;
-      const plan = planById.get(contribution.planId);
-      const category = plan?.ledgerCategory?.trim() || defaultLedgerCategoryFor(plan?.type ?? 'goal');
-      const row = byName.get(category) ?? { category, planned: 0, actual: 0 };
-      row.actual += Math.max(0, contribution.amountPaise);
-      byName.set(category, row);
+      rowFor(categoryOf(contribution.planId)).actual += Math.max(0, contribution.amountPaise);
     }
     return [...byName.values()].sort((a, b) => Math.max(b.actual, b.planned) - Math.max(a.actual, a.planned));
   }, [entries, month, type, isTotalBalance, savingsPlans, savingsContributions]);
