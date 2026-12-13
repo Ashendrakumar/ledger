@@ -12,8 +12,11 @@ import { typeStyle } from '@/components/EntryRow';
 import { TotalBalanceDetails } from '@/components/TotalBalanceCard';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
+import { useSavings } from '@/store/savings';
 import { useUi } from '@/store/ui';
-import { balance, byCategory, total } from '@/lib/selectors';
+import { balance, byCategory, total, unlinkedSavingsTotal } from '@/lib/selectors';
+import type { CategoryRow } from '@/lib/selectors';
+import { defaultLedgerCategoryFor } from '@/lib/savingsProducts';
 import { iconFor } from '@/lib/categories';
 import { fullMonth, labelMonth } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
@@ -28,11 +31,30 @@ export default function Breakdown() {
   const type = (['expense', 'income', 'saving'].includes(raw) ? raw : 'expense') as EntryType;
   const entries = useEntries((s) => s.entries);
   const loanPayments = useLoans((s) => s.payments);
+  const savingsContributions = useSavings((s) => s.contributions);
+  const savingsPlans = useSavings((s) => s.plans);
   const month = useUi((s) => s.month);
   const { canRefresh, refreshing, onRefresh } = useDataRefresh();
   const s = typeStyle(type);
 
-  const rows = useMemo(() => (isTotalBalance ? [] : byCategory(entries, month, type)), [entries, month, type, isTotalBalance]);
+  const rows = useMemo(() => {
+    if (isTotalBalance) return [];
+    const base = byCategory(entries, month, type);
+    if (type !== 'saving') return base;
+    // Recorded contributions that were never posted to the ledger still count as savings activity.
+    const linked = new Set(entries.map((entry) => entry.savingsContributionId).filter((id): id is string => !!id));
+    const planById = new Map(savingsPlans.map((plan) => [plan.id, plan]));
+    const byName = new Map<string, CategoryRow>(base.map((row) => [row.category, { ...row }]));
+    for (const contribution of savingsContributions) {
+      if (contribution.kind !== 'actual' || contribution.month !== month || linked.has(contribution.id)) continue;
+      const plan = planById.get(contribution.planId);
+      const category = plan?.ledgerCategory?.trim() || defaultLedgerCategoryFor(plan?.type ?? 'goal');
+      const row = byName.get(category) ?? { category, planned: 0, actual: 0 };
+      row.actual += Math.max(0, contribution.amountPaise);
+      byName.set(category, row);
+    }
+    return [...byName.values()].sort((a, b) => Math.max(b.actual, b.planned) - Math.max(a.actual, a.planned));
+  }, [entries, month, type, isTotalBalance, savingsPlans, savingsContributions]);
   const planned = rows.reduce((a, r) => a + r.planned, 0);
   const actual = rows.reduce((a, r) => a + r.actual, 0);
 
@@ -52,14 +74,14 @@ export default function Breakdown() {
       .reduce((sum, payment) => sum + payment.amountPaise, 0);
     const monthIncome = total(entries, month, 'actual', 'income');
     const monthExpense = total(entries, month, 'actual', 'expense');
-    const monthSavings = total(entries, month, 'actual', 'saving');
+    const monthSavings = total(entries, month, 'actual', 'saving') + unlinkedSavingsTotal(entries, savingsContributions, month);
     return {
-      bal: allTime.income - allTime.expense - allTime.saving - paidEmiAllTime,
+      bal: balance(entries, undefined, loanPayments, savingsContributions),
       monthLabel: labelMonth(month),
       breakdown: {
         income: allTime.income,
         expense: allTime.expense,
-        savings: allTime.saving,
+        savings: allTime.saving + unlinkedSavingsTotal(entries, savingsContributions),
         paidEmi: paidEmiAllTime,
         monthIncome,
         monthExpense,
@@ -68,7 +90,7 @@ export default function Breakdown() {
         monthNet: monthIncome - monthExpense - monthSavings - paidEmiMonth,
       },
     };
-  }, [entries, isTotalBalance, loanPayments, month]);
+  }, [entries, isTotalBalance, loanPayments, month, savingsContributions]);
 
   if (isTotalBalance && balanceDetails) {
     return (

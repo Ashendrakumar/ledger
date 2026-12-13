@@ -195,7 +195,7 @@ Default `dueDay = 5` (see migration). Selected-month views (Home/Plan) show due/
 States: (a) none → CTA card; (b) all paid & nothing due → `Next EMI ₹X · {dueDay} {Mon}`; (c) overdue → red count line + total outstanding (exists); (d) partially paid → amber "EMI partially paid · ₹Y left". Bell badge: conditional dot (§4.2).
 
 ### 5.6 Plan — EMI section (delta)
-Status chips per row; partial state; section stays collapsible (exists); hero "EMI due this month" (exists) now **excludes** paid/planned rows: shows "₹X left to pay of ₹Y due". "Left to allocate" unchanged; caption clarifies EMI is excluded from both planned expense and the allocatable pool (EMI ≠ planned expense; see §6.4).
+Status chips per row; partial state; section stays collapsible (exists); hero "EMI due this month" (exists) now **excludes** paid/planned rows: shows "₹X left to pay of ₹Y due" (paid = actual installments + prepayments only). "Left to allocate" reserves the month's **full EMI due** (the loan is a fixed obligation, so the figure does not move when you pay it); caption clarifies EMI is excluded from planned expense to avoid double counting (EMI ≠ planned expense; see §6.4).
 
 ### 5.7 Insights — new card
 "Debt service" card: EMI ÷ income ratio bar (banded, §4.2), "Interest paid this month ₹X", "Projected payoff {Mon YYYY}" (max last row month across loans). Fits between savings rate and expense breakdown.
@@ -218,7 +218,7 @@ See §3.2. No changes to `ledger.entries`.
 `syncEmiReminders()` lives in `src/lib/reminders.ts`; called from `useLoans` actions (add/remove/markPayment/removePayment) and `useSettings.set('billReminders')`. Debounced 300 ms. IDs tracked in `ledger.reminders` v1.
 
 ### 6.4 EMI is not a planned expense
-Do **not** inject EMI into `planned` entries (double counting; user data migration nightmares). Plan shows EMI separately and "Left to allocate" is computed from planned entries only, with a one-line explainer under the hero: "EMI of ₹X / mo is tracked separately from your plan."
+Do **not** inject EMI into `planned` entries (double counting; user data migration nightmares). Plan shows EMI separately and "Left to allocate" subtracts the month's full EMI due once (`plannedIncome − plannedExpense − plannedSaving − emiDue`), with a one-line explainer under the hero: "EMI of ₹X / mo is tracked separately from your plan."
 
 ### 6.5 Derived-selectors only
 All screens consume `getLoanOverview()` — no screen-local schedule walks. Delete `outstandingBalance`/`repaidRatio` exported wrappers once call sites migrate.

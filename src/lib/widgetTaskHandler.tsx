@@ -11,6 +11,7 @@ import { balance, total } from './selectors';
 import { formatINR } from './money';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
+import { useSavings } from '@/store/savings';
 import { useSettings } from '@/store/settings';
 import { getWidgetPrivacyLocked } from './widgetPrivacy';
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
@@ -29,10 +30,11 @@ function hiddenAmount() {
 }
 
 export async function renderLedgerWidget(widgetName: string) {
-  const stores = [useEntries, useLoans, useSettings];
+  const stores = [useEntries, useLoans, useSavings, useSettings];
   await Promise.all(stores.map((store) => store.persist.hasHydrated() ? Promise.resolve() : store.persist.rehydrate()));
   const entries = useEntries.getState().entries;
   const loans = useLoans.getState();
+  const savingsContributions = useSavings.getState().contributions;
   const settings = useSettings.getState();
   const privacyLock = await getWidgetPrivacyLocked();
   const deviceLocked = await isDeviceLocked();
@@ -41,7 +43,7 @@ export async function renderLedgerWidget(widgetName: string) {
   const month = monthKey(now);
 
   if (widgetName === 'BalancePlan') {
-    const balancePaise = balance(entries, undefined, loans.payments);
+    const balancePaise = balance(entries, undefined, loans.payments, savingsContributions);
     const plannedPaise = total(entries, month, 'planned', 'expense');
     const spentPaise = total(entries, month, 'actual', 'expense');
     return (

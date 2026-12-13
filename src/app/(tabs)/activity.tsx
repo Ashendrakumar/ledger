@@ -22,7 +22,7 @@ import { useEntries } from "@/store/entries";
 import { useLoans } from "@/store/loans";
 import { useSavings } from "@/store/savings";
 import { useUi } from "@/store/ui";
-import { buildSchedule } from "@/lib/emi";
+import { buildSchedule, loanCashPaidInMonth } from "@/lib/emi";
 import { formatINR } from "@/lib/money";
 import { matchesEntryFilter, total, type EntryFilter } from "@/lib/selectors";
 import { savingsMonthSummary, type SavingsMonthRow } from "@/lib/savings";
@@ -120,21 +120,17 @@ export default function Activity() {
   // count in Activity totals; linked ones are already in the saving entries.
   // Plans with trackLedger disabled are deliberately kept out of the ledger.
   const unlinkedSavingsActual = useMemo(() => {
-    const trackedPlanIds = new Set(
-      savingsPlans
-        .filter((plan) => plan.trackLedger !== false)
-        .map((plan) => plan.id),
-    );
+    // Every recorded actual contribution without a ledger entry moved real cash,
+    // whether or not the plan posts to the ledger (matches unlinkedSavingsTotal()).
     return savingsContributions
       .filter(
         (contribution) =>
           contribution.kind === "actual" &&
           contribution.month === month &&
-          trackedPlanIds.has(contribution.planId) &&
           !linkedSavingsIds.has(contribution.id),
       )
       .reduce((sum, contribution) => sum + Math.max(0, contribution.amountPaise), 0);
-  }, [savingsPlans, savingsContributions, month, linkedSavingsIds]);
+  }, [savingsContributions, month, linkedSavingsIds]);
   const savingsMonth = useMemo(
     () => savingsMonthSummary(savingsPlans, savingsContributions, month),
     [savingsPlans, savingsContributions, month],
@@ -156,9 +152,11 @@ export default function Activity() {
         .filter((x): x is { loan: (typeof loans)[number]; row: NonNullable<typeof x.row> } => !!x.row && !x.row.closed),
     [loans, payments, month],
   );
+  // Cash actually paid toward loans this month (installments + prepayments).
+  // Planned payments are budget placeholders, not money moved.
   const actualEmiPaid = useMemo(
-    () => emiRows.reduce((sum, { row }) => sum + (row.paid ? row.emi : row.paidAmount), 0),
-    [emiRows],
+    () => loanCashPaidInMonth(payments, month),
+    [payments, month],
   );
   // Savings contributions that are already recorded are part of actual saving
   // totals (linked ledger entries or unlinked plan contributions), so they are
@@ -377,7 +375,7 @@ export default function Activity() {
                     color: style.fg,
                   };
                 })}
-                secondaryLabel="EMI paid this month"
+                secondaryLabel="Loan payments this month"
                 secondaryPaise={actualEmiPaid}
                 footerLabel="Left after activity"
                 footerPaise={actualLeft}

@@ -50,6 +50,40 @@ export function computeEMI(principalPaise: number, annualRatePct: number, tenure
   return Math.round(emi);
 }
 
+/**
+ * Cash actually paid toward loans in `month`: `actual` installments plus
+ * `prepayment` lump sums. `planned` payments are budget placeholders and never
+ * count as money moved.
+ */
+export function loanCashPaidInMonth(
+  payments: LoanPayment[],
+  month: string,
+  loanId?: string,
+): number {
+  return payments
+    .filter(
+      (p) =>
+        p.month === month &&
+        (!loanId || p.loanId === loanId) &&
+        (p.kind === 'actual' || p.kind === 'prepayment'),
+    )
+    .reduce((sum, p) => sum + Math.max(0, p.amountPaise), 0);
+}
+
+/**
+ * EMI installments actually paid in `month` (`actual` only, no prepayments).
+ * A prepayment reduces principal but does not settle that month's installment.
+ */
+export function loanEmiPaidInMonth(
+  payments: LoanPayment[],
+  month: string,
+  loanId?: string,
+): number {
+  return payments
+    .filter((p) => p.month === month && (!loanId || p.loanId === loanId) && p.kind === 'actual')
+    .reduce((sum, p) => sum + Math.max(0, p.amountPaise), 0);
+}
+
 export interface LoanTotals {
   emi: number;
   /** EMI * tenure, with the final payment adjusted to clear the balance. */

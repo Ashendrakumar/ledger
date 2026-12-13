@@ -466,7 +466,11 @@ Replace the Goals card with a **Savings** card:
 - overdue → red `N contributions overdue`;
 - next due → `Next ₹X · 5 Aug`; otherwise `Matured/active` summary;
 - right side: total invested via `<Money>`;
-- tap → `/savings`.
+- tap → `/savings`;
+- single summary row (like Loans & EMI) — no per-goal rows on Home; goal-type plans are already part of the invested/next-due/overdue totals via `aggregateSavings`, and their progress lives on the Savings screens;
+- the Savings metric card counts cash actually moved: manual and contribution-linked saving entries plus `actual` contributions recorded with the ledger link off (`unlinkedSavingsTotal()`), so a recorded installment never needs a duplicate manual entry; plan opening principal and `planned` installments stay out of it.
+
+**Available balance and recorded savings.** The Home *Total balance* card, the `AVAILABLE BALANCE` sheet and the Android balance widget deduct savings recorded with the ledger link off. `unlinkedSavingsTotal()` in `src/lib/selectors.ts` counts `actual` contributions that have no entry carrying their `savingsContributionId`; linked contributions are already in the ledger, so nothing is counted twice. Plan opening `principalPaise` and `planned` contributions are not deducted.
 
 ### 7.2 Plan tab (`src/app/(tabs)/plan.tsx`)
 
@@ -479,8 +483,9 @@ Add a collapsible **“Savings plans”** card after “EMI / Loans”, only for
 - Empty state: “No savings contribution scheduled this month” + link to Savings.
 - Hero/summary: show “EMI + savings left to pay this month” with the EMI and savings-plan remainders, plus the combined amount due.
 - **Planned savings:** add every active plan's scheduled installment for the month to the Savings metric, so RD/SIP/PPF/NPS commitments count without creating duplicate budget entries.
-- **Left to allocate:** subtract those installments once (they are already inside the Savings metric) together with paid EMIs:
-  `left = plannedIncome − plannedExpense − (plannedSaving + savingsScheduled) − emiPaid`.
+- **Left to allocate:** subtract those installments once (they are already inside the Savings metric) together with the **full EMI due for the month** (not just what has been paid, so the figure stays stable all month):
+  `left = plannedIncome − plannedExpense − (plannedSaving + savingsScheduled) − emiDue`.
+- Only `actual` loan payments and prepayments count as paid; `planned` EMI/contribution payments are placeholders and never settle an installment in the "left" math.
 - Add the one-line explainer: “EMIs and savings plans are tracked separately from planned entries — don’t budget the same amount twice.”
 - No planned saving entries are auto-created (avoids duplicates). This is the recommended policy; see §13 for the alternative.
 
@@ -686,7 +691,7 @@ docs/README references to Goals (update copy)
 7. **Delete:** deleting a plan removes its contributions, linked ledger entries, and reminders after confirmation that names the count.
 8. **Pause/resume:** paused plans show no due/overdue and schedule no reminders; resume restores them.
 9. **Overdue:** an unpaid past month shows danger status on Savings, Home, and Plan; mark-as-paid clears it everywhere.
-10. **No double count:** a paid contribution appears once in savings totals (via its linked ledger entry), not again as a plan total in balance.
+10. **No double count:** a paid contribution appears once in savings totals — via its linked ledger entry when posted, or via `unlinkedSavingsTotal()` in the available balance when the ledger link is off — never both.
 11. **Persistence:** kill/reopen the app → plans, contributions, and ledger links survive; corrupt `ledger.savings` boots without crashing and drops invalid rows.
 12. **Hide amounts:** every savings amount (list, detail, Plan, Home, schedule, notifications) is masked via `<Money>`/content logic.
 13. **Accessibility:** every action is reachable with a screen reader label; all touch targets ≥44; statuses are text+icon.

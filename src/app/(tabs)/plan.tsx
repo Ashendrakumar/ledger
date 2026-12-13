@@ -25,9 +25,9 @@ import { useLoans } from '@/store/loans';
 import { useSavings } from '@/store/savings';
 import { useUi } from '@/store/ui';
 import { total, inMonth, matchesEntryFilter, type EntryFilter } from '@/lib/selectors';
-import { fullMonth, shiftMonth } from '@/lib/dates';
+import { dateForMonth, fullMonth, shiftMonth, todayISO } from '@/lib/dates';
 import { buildSuggestedBudgetEntries } from '@/lib/budgetSuggestion';
-import { buildSchedule } from '@/lib/emi';
+import { buildSchedule, loanEmiPaidInMonth } from '@/lib/emi';
 import { savingsMonthSummary } from '@/lib/savings';
 import { saveSavingsPayment } from '@/lib/savingsLedger';
 import { SavingsPlanRow } from '@/components/SavingsPlanRow';
@@ -39,7 +39,7 @@ const GROUPS: { type: EntryType; title: string }[] = [
 ];
 
 export default function Budget() {
-  const { entries, remove, addMany, copyPlanFromPrevious } = useEntries();
+  const { entries, remove, update, addMany, copyPlanFromPrevious } = useEntries();
   const { loans, payments } = useLoans();
   const savingsPlans = useSavings((s) => s.plans);
   const savingsContributions = useSavings((s) => s.contributions);
@@ -92,8 +92,10 @@ export default function Budget() {
     [loans, payments, month],
   );
   const emiTotal = emiRows.reduce((a, r) => a + r.row.emi, 0);
-  const emiLeft = emiRows.reduce((a, r) => a + (r.row.paid ? 0 : Math.max(0, r.row.emi - r.row.paidAmount)), 0);
-  const emiPaid = emiRows.reduce((a, r) => a + (r.row.paid ? r.row.emi : r.row.paidAmount), 0);
+  // Cash actually paid toward this month's installments. Planned EMI payments
+  // are budget placeholders and prepayments don't settle an EMI, so neither counts.
+  const emiPaid = emiRows.reduce((a, r) => a + Math.min(r.row.emi, loanEmiPaidInMonth(payments, month, r.loan.id)), 0);
+  const emiLeft = Math.max(0, emiTotal - emiPaid);
 
   const savingsMonth = useMemo(
     () => savingsMonthSummary(savingsPlans, savingsContributions, month),
@@ -103,7 +105,9 @@ export default function Budget() {
   const savingsTotal = savingsMonth.scheduledPaise;
   // Plan installments count as planned savings alongside budget entries.
   const savingsBudgetTotal = t('saving') + savingsTotal;
-  const left = t('income') - t('expense') - savingsBudgetTotal - emiPaid;
+  // Plan is a planning view: the month's full EMI obligation is reserved, not
+  // just what has already been paid.
+  const left = t('income') - t('expense') - savingsBudgetTotal - emiTotal;
 
   const paySavings = ({ plan, row }: (typeof savingsRows)[number]) => {
     const amountPaise = Math.max(0, row.scheduledPaise - row.actualPaise - row.plannedPaise);
@@ -115,6 +119,11 @@ export default function Budget() {
       addToLedger: plan.trackLedger !== false,
     });
   };
+
+  // Marking a planned savings budget entry as paid turns it into an actual entry
+  // (it then shows in Activity instead of the budget).
+  const markPlannedPaid = (entry: Entry) =>
+    update(entry.id, { kind: 'actual', date: entry.date ?? dateForMonth(entry.month, todayISO()) });
 
   const confirmDelete = (entry: Entry) =>
     Alert.alert('Delete this entry?', `${entry.note || entry.category} will be removed.`, [
@@ -231,7 +240,13 @@ export default function Budget() {
                       overshootRight={false}
                       containerStyle={{ overflow: 'hidden' }}
                     >
-                      <AccumulatedEntryRow entry={entry} onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })} />
+                      <AccumulatedEntryRow
+                        entry={entry}
+                        onPress={() => router.push({ pathname: '/add', params: { id: entry.id } })}
+                        statusLabel={isSavings ? 'Planned' : undefined}
+                        statusColor={isSavings ? colors.savings : undefined}
+                        onMarkPaid={isSavings ? () => markPlannedPaid(entry) : undefined}
+                      />
                     </SwipableRow>
                   ))}
                   {planRows.map(({ plan, row }) => (

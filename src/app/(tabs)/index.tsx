@@ -1,4 +1,4 @@
-﻿import { useMemo } from 'react';
+import { useMemo } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -16,7 +16,7 @@ import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
 import { useSavings } from '@/store/savings';
 import { useUi } from '@/store/ui';
-import { balance, balanceTrend, total } from '@/lib/selectors';
+import { balance, balanceTrend, total, unlinkedSavingsTotal } from '@/lib/selectors';
 import { aggregateLoans, buildSchedule, dueDayOf } from '@/lib/emi';
 import { aggregateSavings, savingsMonthSummary } from '@/lib/savings';
 import { shiftMonth, shortMonth, labelMonth } from '@/lib/dates';
@@ -34,13 +34,19 @@ export default function Home() {
 
   const d = useMemo(() => {
     const t = (kind: 'actual' | 'planned', type: 'income' | 'expense' | 'saving') => total(entries, month, kind, type);
-    const monthlyTrend = (type: 'income' | 'expense' | 'saving') => Array.from({ length: 6 }, (_, i) => total(entries, shiftMonth(month, i - 5), 'actual', type));
     const previousMonth = shiftMonth(month, -1);
+    // Savings cash movement = manual/linked saving entries + recorded contributions not posted to the ledger.
+    const savingsActualIn = (m: string) =>
+      total(entries, m, 'actual', 'saving') + unlinkedSavingsTotal(entries, savingsContributions, m);
+    const monthlyTrend = (type: 'income' | 'expense' | 'saving') => Array.from({ length: 6 }, (_, i) => {
+      const m = shiftMonth(month, i - 5);
+      return type === 'saving' ? savingsActualIn(m) : total(entries, m, 'actual', type);
+    });
     const actualIncome = t('actual', 'income');
     const incomeSharePct = (amount: number) => actualIncome > 0 ? Math.round((amount / actualIncome) * 100) : 0;
     const expenseActual = t('actual', 'expense');
     const expensePlanned = t('planned', 'expense');
-    const savingsActual = t('actual', 'saving');
+    const savingsActual = savingsActualIn(month);
     const savingsPlanned = t('planned', 'saving') + savingsMonthSummary(savingsPlans, savingsContributions, month).scheduledPaise;
     const allTime = { income: 0, expense: 0, saving: 0 };
     for (const entry of entries) {
@@ -55,30 +61,36 @@ export default function Home() {
     const recent = entries.filter((e) => e.kind === 'actual' && e.month === month).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 6);
     const paidEmiInMonth = (m: string) => loanPayments.filter((p) => p.month === m && (p.kind === 'actual' || p.kind === 'prepayment')).reduce((a, p) => a + p.amountPaise, 0);
     const paidEmi = paidEmiInMonth(month);
-    const paidEmiPrev = paidEmiInMonth(previousMonth);
+    // Savings recorded in the savings module but not posted to the ledger.
+    const unlinkedSavingsAllTime = unlinkedSavingsTotal(entries, savingsContributions);
+    const netIn = (m: string) =>
+      total(entries, m, 'actual', 'income')
+      - total(entries, m, 'actual', 'expense')
+      - savingsActualIn(m)
+      - paidEmiInMonth(m);
     return {
-      bal: balance(entries, undefined, loanPayments), trend: balanceTrend(entries, month, 6, loanPayments),
+      bal: balance(entries, undefined, loanPayments, savingsContributions), trend: balanceTrend(entries, month, 6, loanPayments, savingsContributions),
       incomeTrend: monthlyTrend('income'), expenseTrend: monthlyTrend('expense'), savingsTrend: monthlyTrend('saving'),
       incomeChange: t('actual', 'income') - total(entries, previousMonth, 'actual', 'income'),
       expenseChange: t('actual', 'expense') - total(entries, previousMonth, 'actual', 'expense'),
-      savingsChange: t('actual', 'saving') - total(entries, previousMonth, 'actual', 'saving'),
-      incomeSharePct: { income: incomeSharePct(actualIncome), expense: incomeSharePct(t('actual', 'expense')), savings: incomeSharePct(t('actual', 'saving')) },
+      savingsChange: savingsActual - savingsActualIn(previousMonth),
+      incomeSharePct: { income: incomeSharePct(actualIncome), expense: incomeSharePct(t('actual', 'expense')), savings: incomeSharePct(savingsActual) },
       plannedOut: t('planned', 'expense') + savingsPlanned,
-      actualOut: t('actual', 'expense') + t('actual', 'saving') + paidEmi,
+      actualOut: t('actual', 'expense') + savingsActual + paidEmi,
       balanceBreakdown: {
         income: allTime.income,
         expense: allTime.expense,
-        savings: allTime.saving,
+        savings: allTime.saving + unlinkedSavingsAllTime,
         paidEmi: paidEmiAllTime,
         monthIncome: actualIncome,
         monthExpense: expenseActual,
         monthSavings: savingsActual,
         monthPaidEmi: paidEmi,
-        monthNet: actualIncome - expenseActual - savingsActual - paidEmi,
+        monthNet: netIn(month),
       },
       expenseVariance: { amount: expenseActual - expensePlanned, pct: variancePct(expenseActual, expensePlanned) },
       savingsVariance: { amount: savingsActual - savingsPlanned, pct: variancePct(savingsActual, savingsPlanned) },
-      change: (t('actual', 'income') - t('actual', 'expense') - t('actual', 'saving') - paidEmi) - (total(entries, previousMonth, 'actual', 'income') - total(entries, previousMonth, 'actual', 'expense') - total(entries, previousMonth, 'actual', 'saving') - paidEmiPrev),
+      change: netIn(month) - netIn(previousMonth),
       inc: [t('actual', 'income'), t('planned', 'income')], exp: [t('actual', 'expense'), t('planned', 'expense')], sav: [savingsActual, savingsPlanned],
       recent,
     };

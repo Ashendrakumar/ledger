@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { LoanPayment } from '@/types';
-import { buildSchedule, computeEMI, computeLoanTotals, dueDayOf, getLoanOverview, type LoanLike } from './emi';
+import { buildSchedule, computeEMI, computeLoanTotals, dueDayOf, getLoanOverview, loanCashPaidInMonth, loanEmiPaidInMonth, type LoanLike } from './emi';
 
 /** A fixed "today" so statuses don't depend on the real clock; the loan starts 2026-11. */
 const today = new Date(2026, 9, 1); // 2026-10
@@ -111,6 +111,34 @@ describe('buildSchedule', () => {
     assert.ok(Math.abs(sumInterest - totals.totalInterest) <= 250, `interest sum ${sumInterest} vs ${totals.totalInterest}`);
     const last = rows[rows.length - 1];
     assert.equal(last.balanceAfter, 0);
+  });
+});
+
+describe('loanCashPaidInMonth', () => {
+  it('counts actual installments and prepayments, ignores planned placeholders', () => {
+    const payments = [
+      pay('2026-10', 10000, 'actual'),
+      pay('2026-10', 2500, 'prepayment'),
+      pay('2026-10', 10000, 'planned'),
+      pay('2026-09', 10000, 'actual'),
+    ];
+    assert.equal(loanCashPaidInMonth(payments, '2026-10'), 12500);
+    assert.equal(loanCashPaidInMonth(payments, '2026-10', 'l1'), 12500);
+    assert.equal(loanCashPaidInMonth(payments, '2026-10', 'other'), 0);
+    assert.equal(loanCashPaidInMonth(payments, '2026-08'), 0);
+  });
+});
+
+describe('loanEmiPaidInMonth', () => {
+  it('counts actual installments only; prepayments and planned never settle an EMI', () => {
+    const payments = [
+      pay('2026-10', 10000, 'actual'),
+      pay('2026-10', 2500, 'prepayment'),
+      pay('2026-10', 10000, 'planned'),
+    ];
+    assert.equal(loanEmiPaidInMonth(payments, '2026-10'), 10000);
+    assert.equal(loanEmiPaidInMonth(payments, '2026-10', 'l1'), 10000);
+    assert.equal(loanEmiPaidInMonth(payments, '2026-10', 'other'), 0);
   });
 });
 
