@@ -79,8 +79,8 @@ function SuggestionCard({ item, onAdd }: { item: SmsSuggestion; onAdd: (suggesti
       ) : null}
       {match ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-          <Feather name="link" size={14} color={colors.primary} />
-          <AppText variant="caption" color={colors.primary}>{match}</AppText>
+          <Feather name="link" size={14} color={colors.savings} />
+          <AppText variant="caption" color={colors.savings}>{match}</AppText>
         </View>
       ) : null}
       {pending ? (
@@ -251,8 +251,8 @@ export default function SmsCaptureScreen() {
   return (
     <Screen tabBar={false} refreshable header={<ScreenHeader title="SMS / UPI capture" back />}>
       <Card style={{ gap: 12 }}>
-        <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.mint }}>
-          <Feather name="shield" size={22} color={colors.primary} />
+        <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.incomeTint }}>
+          <Feather name="shield" size={22} color={colors.income} />
         </View>
         <AppText variant="title">Scan bank SMS</AppText>
         <AppText variant="body" color={colors.textSoft}>
@@ -295,7 +295,7 @@ export default function SmsCaptureScreen() {
           onChange={setSelectedMonth}
           onClose={() => setMonthMenuVisible(false)}
         />
-        {scanSummary ? <AppText variant="caption" color={colors.primary}>{scanSummary}</AppText> : null}
+        {scanSummary ? <AppText variant="caption" color={colors.income}>{scanSummary}</AppText> : null}
         {Platform.OS !== 'android' ? (
           <AppText variant="caption" color={colors.muted}>SMS scanning is supported on Android only.</AppText>
         ) : null}
