@@ -144,6 +144,7 @@ export default function RootLayout() {
                 <Stack.Screen name="loan-payment" options={modalOpts} />
                 <Stack.Screen name="loan/[id]" />
                 <Stack.Screen name="settings" />
+                <Stack.Screen name="notifications" />
                 <Stack.Screen name="sms-capture" />
                 <Stack.Screen name="add" options={modalOpts} />
                 <Stack.Screen name="breakdown/[type]" options={modalOpts} />

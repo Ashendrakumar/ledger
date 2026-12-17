@@ -140,7 +140,7 @@ export default function Savings() {
               onPress={() => router.push({ pathname: '/savings/[id]', params: { id: nextDuePlan.id } })}
               style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
             >
-              <AppText variant="caption" color={colors.primary}>
+              <AppText variant="caption" color={colors.income}>
                 Next up: {nextDuePlan.name}
               </AppText>
             </Pressable>
