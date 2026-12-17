@@ -8,13 +8,14 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Money } from '@/components/ui/Money';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { MonthMenu } from '@/components/MonthMenu';
 import { fullMonth, monthKey } from '@/lib/dates';
 import { openSmsPermissionSettings, requestSmsReadPermission, scanBankMessages } from '@/lib/smsCaptureNative';
 import { useToast } from '@/components/ui/Toast';
 import { useEntries } from '@/store/entries';
 import { useLoans } from '@/store/loans';
 import { useSmsCapture, type SmsSuggestion } from '@/store/smsCapture';
-import { colors } from '@/theme';
+import { colors, isDark } from '@/theme';
 import type { SmsCapture } from '@/types';
 
 function suggestionRoute(item: SmsSuggestion) {
@@ -128,6 +129,8 @@ export default function SmsCaptureScreen() {
   const [scanning, setScanning] = useState(false);
   const [scanSummary, setScanSummary] = useState<string | null>(null);
   const [expandedMonths, setExpandedMonths] = useState<Set<string>>(() => new Set());
+  const [selectedMonth, setSelectedMonth] = useState(() => monthKey(new Date()));
+  const [monthMenuVisible, setMonthMenuVisible] = useState(false);
   const monthGroups = Array.from(
     suggestions.reduce((groups, item) => {
       const month = item.scannedMonth ?? item.date.slice(0, 7);
@@ -140,7 +143,7 @@ export default function SmsCaptureScreen() {
     .sort(([monthA], [monthB]) => monthB.localeCompare(monthA))
     .map(([month, items]) => [month, items.sort((a, b) => b.date.localeCompare(a.date))] as const);
 
-  const scanThisMonth = async () => {
+  const scanForMonth = async () => {
     if (scanning) return;
     if (Platform.OS !== 'android') {
       showError('SMS capture is available on Android only.');
@@ -180,7 +183,7 @@ export default function SmsCaptureScreen() {
         return;
       }
 
-      const month = monthKey(new Date());
+      const month = selectedMonth;
       const loansState = useLoans.getState();
       const scanned = await scanBankMessages(
         useEntries.getState().entries,
@@ -194,7 +197,7 @@ export default function SmsCaptureScreen() {
       setLastScannedAt(new Date().toISOString());
       setScanSummary(
         added
-          ? `Found ${added} new transaction ${added === 1 ? 'suggestion' : 'suggestions'}. Review below.`
+          ? `Found ${added} new transaction ${added === 1 ? 'suggestion' : 'suggestions'} for ${fullMonth(month)}. Review below.`
           : `Scan complete. No new transactions found for ${fullMonth(month)}.`,
       );
     } catch (error) {
@@ -253,14 +256,44 @@ export default function SmsCaptureScreen() {
         </View>
         <AppText variant="title">Scan bank SMS</AppText>
         <AppText variant="body" color={colors.textSoft}>
-          Scan only when you choose. Ledger checks this month’s messages from known bank and UPI sender IDs, then parses them on this device. Message text is never saved or uploaded; you review each transaction before adding it.
+          Scan only when you choose. Ledger checks messages from known bank and UPI sender IDs for the selected month, then parses them on this device. Message text is never saved or uploaded; you review each transaction before adding it.
         </AppText>
+
+        <View style={{ gap: 8 }}>
+          <AppText variant="label" color={colors.muted}>MONTH</AppText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Select month, currently ${fullMonth(selectedMonth)}`}
+            onPress={() => setMonthMenuVisible(true)}
+            style={{
+              minHeight: 48,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: colors.borderStrong,
+              paddingHorizontal: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <AppText variant="body">{fullMonth(selectedMonth)}</AppText>
+            <Feather name="chevron-down" size={18} color={colors.muted} />
+          </Pressable>
+        </View>
+
         <Button
-          label="Scan this month"
+          label={`Scan ${fullMonth(selectedMonth)}`}
           loading={scanning}
           disabled={scanning}
-          icon={<Feather name="message-square" size={18} color={colors.white} />}
-          onPress={scanThisMonth}
+          icon={<Feather name="message-square" size={18} color={isDark() ? colors.ink : colors.white} />}
+          onPress={scanForMonth}
+        />
+        <MonthMenu
+          visible={monthMenuVisible}
+          month={selectedMonth}
+          onChange={setSelectedMonth}
+          onClose={() => setMonthMenuVisible(false)}
         />
         {scanSummary ? <AppText variant="caption" color={colors.primary}>{scanSummary}</AppText> : null}
         {Platform.OS !== 'android' ? (

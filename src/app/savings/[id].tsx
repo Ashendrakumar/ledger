@@ -4,6 +4,7 @@ import { Feather } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { colors, radius } from "@/theme";
 import { Screen } from "@/components/Screen";
+import { IconCircleButton } from "@/components/ui/IconCircleButton";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { AppText } from "@/components/ui/AppText";
 import { Button } from "@/components/ui/Button";
@@ -82,7 +83,8 @@ function StatTile({
       </AppText>
       <AppText
         variant="subheading"
-        style={{ fontSize: 15, color }}
+        color={color ?? colors.text}
+        style={{ fontSize: 15 }}
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.8}
@@ -174,8 +176,8 @@ export default function SavingsDetail() {
           showProfile={false}
           subtitle={`${product.label}${plan.institution ? ` · ${plan.institution}` : ""}`}
           right={
-            <Pressable
-              accessibilityRole="button"
+            <IconCircleButton
+              icon="edit-2"
               accessibilityLabel="Edit saving"
               onPress={() =>
                 router.push({
@@ -183,17 +185,7 @@ export default function SavingsDetail() {
                   params: { id: plan.id },
                 })
               }
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 21,
-                backgroundColor: colors.primary,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Feather name="edit-2" size={19} color={colors.white} />
-            </Pressable>
+            />
           }
         />
       }
@@ -295,11 +287,12 @@ export default function SavingsDetail() {
           <StatTile
             label="MONTHLY"
             value={formatINR(overview.monthlyCommitmentPaise)}
+            color={colors.text}
           />
           <StatTile
             label="REMAINING"
             value={formatINR(overview.plannedPaise)}
-            color={overview.overdueCount > 0 ? colors.danger : undefined}
+            color={overview.overdueCount > 0 ? colors.danger : colors.text}
           />
         </View>
       </Card>

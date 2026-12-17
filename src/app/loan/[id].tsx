@@ -4,6 +4,7 @@ import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
 import { colors, radius } from "@/theme";
 import { Screen } from "@/components/Screen";
+import { IconCircleButton } from "@/components/ui/IconCircleButton";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { AppText } from "@/components/ui/AppText";
 import { Button } from "@/components/ui/Button";
@@ -68,7 +69,8 @@ function StatTile({
       </AppText>
       <AppText
         variant="subheading"
-        style={{ fontSize: 15, color }}
+        color={color ?? colors.text}
+        style={{ fontSize: 15 }}
         numberOfLines={1}
       >
         {value}
@@ -141,26 +143,16 @@ export default function LoanDetail() {
             showProfile={false}
             subtitle={`${loan.annualRatePct}% p.a. · ${loan.tenureMonths} months`}
             right={
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit loan"
-                  onPress={() =>
-                    router.push({
-                      pathname: "/loan-new",
-                      params: { id: loan.id },
-                    })
-                  }
-                  style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: 21,
-                    backgroundColor: colors.primary,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Feather name="edit-2" size={19} color={colors.white} />
-                </Pressable>
+              <IconCircleButton
+                icon="edit-2"
+                accessibilityLabel="Edit loan"
+                onPress={() =>
+                  router.push({
+                    pathname: "/loan-new",
+                    params: { id: loan.id },
+                  })
+                }
+              />
             }
           />
         }
